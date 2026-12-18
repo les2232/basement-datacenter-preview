@@ -6,9 +6,9 @@
 
   function createChannel(release, playtest) {
     const preview = release !== 'live';
-    const nineTowers = release === 'preview' && playtest === 'nine-towers';
+    const nineTowers = release === 'preview' && (playtest === 'nine-towers' || playtest === 'nine-towers-lights');
     function key(name) {
-      if (nineTowers) return name + '-preview-nine-towers';
+      if (nineTowers) return name + '-preview-' + playtest;
       return preview ? name + '-preview' : name;
     }
 

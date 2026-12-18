@@ -1800,6 +1800,28 @@
     // CSS timelines kept the entire room's style tree active between game ticks.
     const room = container.parentElement;
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
+    const towers = groups.get('tower');
+    const sheetScrim = document.getElementById('sheet-scrim');
+    let bankPowerPending = false;
+
+    function showBankPower() {
+      if (!bankPowerPending) return;
+      if (crewStill()) {
+        bankPowerPending = false;
+        return;
+      }
+      // The phone shop covers the banks. In the wide layout the room stays visible beside it.
+      if (!sheetScrim.hidden || document.hidden || crewPaused() || document.querySelector('dialog[open]')) return;
+      bankPowerPending = false;
+      towers.node.classList.add('is-powering-on');
+    }
+    function finishBankPower(event) {
+      if (event.animationName === 'bank-power-on') towers.node.classList.remove('is-powering-on');
+    }
+    towers.node.addEventListener('animationend', finishBankPower);
+    towers.node.addEventListener('animationcancel', finishBankPower);
+    document.addEventListener('game-panel', showBankPower);
+
     const mistLevels = [.25, .5, .8, .55];
     let nextAccentAt = 0, fanPhase = -1, lightsOn = true, mistLevel = -1, signOn = true, jobLights = null, lightsTinted = false;
 
@@ -2356,7 +2378,8 @@
     // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
     function render(state,stage,drops,customers=null) {
-      let changed=lastLocation!==state.location;
+      const locationChanged=lastLocation!==state.location;
+      let changed=locationChanged;
       if(!!customers!==customersOn){
         customersOn=!!customers;
         if(!customersOn) recentOrders.clear();
@@ -2381,6 +2404,12 @@
       let towerBankCount = 0;
       if(state.location==='basement' && state.machines.tower>=5){
         towerBankCount = state.machines.tower>=window.Economy.MILESTONES[0].count ? 2 : 1;
+      }
+      if (towerBankCount !== 2 && towers.banks.length === 2) {
+        bankPowerPending = false;
+        towers.node.classList.remove('is-powering-on');
+      } else if (towerBankCount === 2 && towers.banks.length < 2 && !locationChanged && drops > 0) {
+        bankPowerPending = true;
       }
       for(const id of order){
         const n=state.machines[id]??state.coolers[id]??state.staff[id]??0;
@@ -2455,9 +2484,18 @@
       paintJobs(customers,now);
       runCrew();
       updateAccents();
+      showBankPower();
       if(changed){
         const labels={laptop:'Old Laptop',tower:'Desktop Tower',rack:'Rack Server',gpu:'GPU Rig',cluster:'AI Training Cluster',mainframe:'Quantum Mainframe',exascale:'Exascale Array',ac:'Window AC',fan:'Box Fan',liquid:'Liquid Loop',sibling:'Little Sibling',sysadmin:'Sysadmin',manager:'Purchasing Manager'};
-        const contents=order.filter(id=>groups.get(id).count).map(id=>labels[id]+(id in state.staff?' level ':' ×')+groups.get(id).count);
+        const contents=order.filter(id=>groups.get(id).count).map(id=>{
+          const count=groups.get(id).count;
+          if(id==='tower' && towerBankCount) {
+            const drawn=5*towerBankCount;
+            const bankLabel=towerBankCount===1?'one wired bank':'two wired banks';
+            return count+' Desktop Towers'+(count>drawn?', '+drawn+' shown':'')+' in '+bankLabel;
+          }
+          return labels[id]+(id in state.staff?' level ':' ×')+count;
+        });
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
       }
     }
