@@ -91,7 +91,7 @@
     firstBadge: 10, secondBadge: 100,
   };
   const GOAL_TEMPLATES = {
-    machine: { rewardSeconds: 5 }, earnings: { rewardSeconds: 4 }, priority: { rewardSeconds: 45 },
+    machine: { rewardSeconds: 5 }, earnings: { rewardSeconds: 4 }, priority: { rewardSeconds: 45 }, customer: { rewardSeconds: 45 },
     jobs: { rewardSeconds: 4 }, upgrade: { rewardSeconds: 12 }, incident: { rewardSeconds: 45 },
     heat: { rewardSeconds: 20 }, milestone: { rewardSeconds: 10 }, move: { rewardSeconds: 30 },
   };
@@ -224,7 +224,7 @@
     { id: 'overclock', name: 'Overclock Everything', icon: 'bolt', cost: 5000,
       // Heat must rise MORE than income, or this can never hurt (while overheating, equal
       // multipliers cancel out exactly). With 2× heat it pays off only if you have spare cooling.
-      effect: { incomeMult: 1.5, heatMult: 2 }, desc: 'Machine income 1.5×, but all heat 2×. Only worth it with spare cooling.' },
+      effect: { incomeMult: 1.5, heatMult: 2 }, desc: 'Machine income 1.5×, but all heat 2×. Buy it with cooling, or lower Power after.' },
     { id: 'serveros', name: 'Server OS', icon: 'server', cost: 10000, requires: { rack: 1 },
       effect: { machineMult: { rack: 2 } }, desc: 'Racks earn 2×.' },
     { id: 'ups', name: 'UPS Battery Backup', icon: 'power', cost: 40000,
@@ -328,46 +328,6 @@
       minMachines: 3 },
   ];
 
-  /*
-   * Client contracts: a business decision that lasts minutes, not seconds. You pick one client
-   * at a time from the board, and its terms are locked when you sign. Progress counts only while
-   * the requirement holds, live or away (within the offline limit), and simply pauses otherwise.
-   * A contract never fails; ending one early forfeits its progress. Unlike incidents, nothing is
-   * random or timed: the board shows every client you have unlocked. Unlike to-do goals, a contract
-   * asks you to run the datacenter differently for a while, not to reach a count.
-   *   requirement 'income'   machine income stays at or above incomeShare × the income at signing
-   *               'headroom' heat stays at or below maxLoad of cooling
-   *               'capacity' machine income reaches capacityGrowth × the income at signing
-   *               'power'    Power at minPower or higher with machines at full speed
-   *   rewardSeconds is income per second at signing, paid once on completion.
-   */
-  const CONTRACT_RULES = { unlockMachinesBought: 10 };
-  const CONTRACTS = [
-    { id: 'hosting', name: 'Web Hosting', icon: 'server', client: 'Crumb & Co. Bakeries',
-      pitch: 'Their order page has to stay quick all week.',
-      requirement: 'income', incomeShare: 0.9, durationSeconds: 600, rewardSeconds: 90,
-      tradeoff: 'Easy to keep, and it keeps going while you are away. It pays the least per minute.' },
-    { id: 'managed', name: 'Managed Services', icon: 'fan', client: 'Lakeside Dental Group',
-      pitch: 'They pay for spare capacity and zero surprises.', unlock: 'overheat',
-      requirement: 'headroom', maxLoad: 0.8, durationSeconds: 360, rewardSeconds: 75,
-      tradeoff: 'You need spare cooling the whole time, so Overclock and high Power have to wait.' },
-    { id: 'processing', name: 'Data Processing', icon: 'stats', client: 'County Records Office',
-      pitch: 'Ten years of scanned forms, all due at once.', unlock: 'rack',
-      requirement: 'capacity', capacityGrowth: 1.4, durationSeconds: 180, rewardSeconds: 100,
-      tradeoff: 'Nothing counts until you build the capacity. Then it finishes quickly.' },
-    { id: 'ai', name: 'AI Training', icon: 'cluster', client: 'Chattr, a chatbot startup',
-      pitch: 'Their model trains around the clock, and they pay the most.', unlock: 'gpu',
-      requirement: 'power', minPower: 1.15, durationSeconds: 300, rewardSeconds: 160,
-      tradeoff: 'Power at 115% makes about a quarter more heat. Push past the cooling and fire risk builds.' },
-  ];
-  const CONTRACT_BY_ID = new Map(CONTRACTS.map(def => [def.id, def]));
-  const CONTRACT_UNLOCK_TEXT = {
-    machines: `Buy ${CONTRACT_RULES.unlockMachinesBought} machines and clients start calling.`,
-    overheat: 'Unlocks after your first overheat.',
-    rack: 'Unlocks with your first Rack Server.',
-    gpu: 'Unlocks with your first GPU Rig.',
-  };
-
   const SAVE_VERSION = 2;
   // A legitimately opened branch stays open across balance updates and backup restores.
   const PRE_SIGNATURE_UNLOCKS = { 3: 55_000_000, 4: 150_000_000_000, mainframeStars: 24 };
@@ -390,6 +350,8 @@
   const SHOP_ITEMS = Object.entries(TABLES).flatMap(([kind, table]) =>
     Object.values(table).map(def => ({ kind, id: def.id })));
   const COOLING_STEPS_PER_MACHINE = 20;
+  // An upgrade can double the whole room's heat, so its bundle may need many coolers.
+  const UPGRADE_COOLING_STEPS = 400;
 
   function lookup(kind, id) {
     const table = TABLES[kind];
@@ -410,7 +372,7 @@
       incidentsAccepted: 0, incidentsDeclined: 0,
       heatWavesSurvived: 0, bonusesCaught: 0, bonusesMissed: 0, bonusCashEarned: 0,
       liveSeconds: 0, highestIncome: 0, timeToMove: 0, jackpotsCaught: 0,
-      moveTimeRecorded: 0, everOverheated: 0, contractsCompleted: 0, contractCashEarned: 0,
+      moveTimeRecorded: 0, everOverheated: 0,
       longestHeatStreakSeconds: 0, longestMaxPowerSeconds: 0, bestTapBurst: 0, longestAbsenceSeconds: 0,
     };
   }
@@ -609,11 +571,19 @@
     const siblingJobPay = baseJobPay + machineIncome * siblingShare;
     const siblingJobsPerSecond = STAFF_BY_ID.sibling.jobsPerSecond[state.staff.sibling - 1] || 0;
     const staffIncome = siblingJobsPerSecond * siblingJobPay;
+    // Experimental customers: running jobs take their share of the machines' output, and with it
+    // that share of job pay. Advice and projections keep reading the room's full production
+    // (income, clickValue); only money actually paid uses the spot figures.
+    const customerShare = reservedShare(state, { load, power });
+    const customerIncome = machineIncome * customerShare;
+    const spotIncome = machineIncome + staffIncome - customerIncome * (1 + siblingJobsPerSecond * siblingShare);
+    const spotClickValue = clickValue - customerIncome * CONFIG.jobIncomeShare * mod.jobShareMult * mod.handPayMult;
 
     return {
       income: machineIncome + staffIncome,
       rawIncome: rawMachineIncome + siblingJobsPerSecond * (baseJobPay + rawMachineIncome * siblingShare),
       machineIncome, staffIncome, siblingJobPay, siblingJobsPerSecond, offlineCapSeconds: offlineCapSeconds(state),
+      rawMachineIncome, fullMachineIncome: machineIncome, customerShare, customerIncome, spotIncome, spotClickValue,
       heat, heatAtNormalPower, power, powerHeatMult, powerHeatExponent: mod.powerExponent, fireImmune: mod.fireImmune, freeLoad: mod.freeLoad, powerMax: mod.powerMax,
       cooling,
       load,                           // 1 = exactly at capacity
@@ -637,7 +607,7 @@
     const key = JSON.stringify([state.machines, state.coolers, state.upgrades, state.staff,
       state.location, state.sites, state.extraLocation, state.stars, state.perks, state.challenge,
       state.challengeRewards, state.active?.id, state.active?.side, state.power, hasPowerHistory(state),
-      state.overtimeWaitSeconds > REWARDS.cooldownSeconds]);
+      state.overtimeWaitSeconds > REWARDS.cooldownSeconds, customerKey(state)]);
     let snapshot = productionCache.get(state);
     if (!snapshot || snapshot.key !== key) {
       const mod = modifiers(state);
@@ -998,7 +968,8 @@
     if (count === 1 && snapshot.singles.has(def)) return snapshot.singles.get(def);
     const trial = { ...state };
     if (kind === 'machine') trial.machines = { ...state.machines };
-    if (kind === 'machine' || kind === 'cooler') trial.coolers = { ...state.coolers };
+    // Upgrade bundles add cooling too, so the trial needs its own cooler counts.
+    if (kind !== 'staff') trial.coolers = { ...state.coolers };
     if (kind === 'staff') trial.staff = { ...state.staff };
     if (kind === 'upgrade') trial.upgrades = [...state.upgrades];
     const itemCost = bulkCost(state, kind, id, count);
@@ -1011,11 +982,16 @@
       state.machines[id] < tier.count && trial.machines[id] >= tier.count);
     const mod = kind === 'upgrade' || crossedTier ? modifiers(trial) : snapshot.mod;
     let projected = stats(trial, mod);
-    if (kind === 'machine' && projected.load > mod.freeLoad) {
+    // Machines and heat-raising upgrades (Overclock Everything) are scored with the cooling
+    // that keeps them at full speed. Without it, a 2× heat upgrade bought near full load
+    // looks like a loss, and the shop never suggests it.
+    const addsHeat = kind === 'machine' || (kind === 'upgrade' && projected.load > snapshot.current.load + 1e-9);
+    if (addsHeat && projected.load > mod.freeLoad) {
       // Only capacity changes as cooling is added; keep the heat, modifiers and
       // per-cooler capacities for the whole bundle, including large Max quotes.
+      const limit = kind === 'machine' ? COOLING_STEPS_PER_MACHINE * count : UPGRADE_COOLING_STEPS;
       let capacity = baseCoolingCapacity(trial);
-      for (let i = 0; projected.heat / (capacity * mod.coolingMult) > mod.freeLoad && i < COOLING_STEPS_PER_MACHINE * count; i++) {
+      for (let i = 0; projected.heat / (capacity * mod.coolingMult) > mod.freeLoad && i < limit; i++) {
         const cooler = cheapestCoolerFor(trial, projected);
         if (!cooler) break;
         total += cost(trial, 'cooler', cooler);
@@ -1039,18 +1015,32 @@
     const gain = earningRate(projected, cps) - earningRate(snapshot.current, cps);
     return { kind, id, count, itemCost, cost, gain, steps: steps.map(step => ({ ...step })), projectedLoad: projected.load,
       paybackSeconds: gain > 1e-9 ? cost / gain : null,
+      coolingValue: kind === 'upgrade' ? coolingValue(state, snapshot.current, projected) : 0,
       affordableSeconds: secondsToAfford(itemCost, state.money, snapshot.current.income) };
   }
 
+  // A cooling upgrade (Cable Management) earns nothing while machines run at full speed, yet
+  // replaces coolers every later machine would need. Once the room is filling up, value the
+  // capacity it adds at the price of the cheapest cooling that would add the same amount.
+  const COOLING_VALUE_LOAD = 0.75;
+  function coolingValue(state, current, projected) {
+    const added = projected.cooling - current.cooling;
+    if (!(added > 0) || current.load < COOLING_VALUE_LOAD * current.freeLoad) return 0;
+    const cheapest = cheapestCoolerFor(state, current);
+    if (!cheapest) return 0;
+    return added * cost(state, 'cooler', cheapest) / current.coolingPerUnit[cheapest];
+  }
+
   // The simulator and shop rank a single purchase by its time to afford plus time to pay back.
-  function bestBuy(state, clicksPerSecond = 0) {
+  // Analysis tools can leave items out of the ranking with `skip`, a list of 'kind:id' keys.
+  function bestBuy(state, clicksPerSecond = 0, { skip = [] } = {}) {
     const cps = nonNegative(clicksPerSecond);
     const snapshot = adviceSnapshot(state);
     const base = earningRate(snapshot.current, cps);
     let best = null;
     let bestScore = Infinity;
     for (const { kind, id } of SHOP_ITEMS) {
-      if (!availableForAdvice(state, kind, id)) continue;
+      if (!availableForAdvice(state, kind, id) || (skip.length && skip.includes(kind + ':' + id))) continue;
       // These staff automate purchases rather than directly raising production.
       if (kind === 'staff' && (id === 'sysadmin' || id === 'manager')) {
         const price = cost(state, kind, id);
@@ -1059,8 +1049,10 @@
       }
       const { cost: total, steps, projected } = projectPurchase(state, kind, id, 1, snapshot);
       const gain = earningRate(projected, cps) - base;
-      if (!(gain > 1e-9)) continue;
-      const paybackSeconds = total / gain;
+      // A cooling upgrade worth more than its price in coolers pays for itself on the next bundle.
+      const saves = kind === 'upgrade' && !(gain > 1e-9) && coolingValue(state, snapshot.current, projected) >= total;
+      if (!(gain > 1e-9) && !saves) continue;
+      const paybackSeconds = saves ? 0 : total / gain;
       const score = Math.max(0, (total - state.money) / Math.max(base, 0.01)) + paybackSeconds;
       if (!best || score < bestScore) {
         best = { kind, id, cost: total, gain, paybackSeconds, steps };
@@ -1072,6 +1064,59 @@
     return best;
   }
 
+  // Consecutive steps of one item become one purchase: [{ kind, id, count }].
+  function groupSteps(steps) {
+    const groups = [];
+    for (const { kind, id } of steps) {
+      const last = groups[groups.length - 1];
+      if (last && last.kind === kind && last.id === id) last.count += 1;
+      else groups.push({ kind, id, count: 1 });
+    }
+    return groups;
+  }
+
+  // Buy an item together with the cooling its quote lists, all or nothing. The plan is
+  // repriced first. When `expectedCost` is given (the total the player was shown), any
+  // difference refuses the purchase, so a bundle never spends more or less than displayed.
+  // Returns { ok: true, cost, purchases: [{ kind, id, count, cost }], quote } or
+  // { ok: false, reason: 'unavailable' | 'changed' | 'poor' | 'perk-choice' | 'failed' }.
+  function buyPlan(state, kind, id, count = 1, expectedCost) {
+    if (state.perkChoicePending) return { ok: false, reason: 'perk-choice' };
+    const quote = purchaseQuote(state, kind, id, count);
+    if (!quote) return { ok: false, reason: 'unavailable' };
+    if (expectedCost !== undefined && quote.cost !== expectedCost) return { ok: false, reason: 'changed', quote };
+    if (state.money < quote.cost) return { ok: false, reason: 'poor', quote };
+    // Each step was priced on a copy, so every purchase below should succeed. If one
+    // ever doesn't, restore the save exactly rather than keep part of the bundle.
+    const backup = structuredClone({ ...state });
+    const restore = () => {
+      for (const key of Object.keys(state)) if (!(key in backup)) delete state[key];
+      Object.assign(state, backup);
+    };
+    const purchases = [];
+    let spent = 0;
+    try {
+      for (const group of groupSteps(quote.steps)) {
+        const result = buyMany(state, group.kind, group.id, group.count);
+        if (!result.ok) {
+          restore();
+          return { ok: false, reason: 'failed' };
+        }
+        spent += result.cost;
+        purchases.push({ ...group, cost: result.cost });
+      }
+    } catch (error) {
+      // A step that throws (a corrupted or frozen save) must not leave part of the bundle bought.
+      restore();
+      throw error;
+    }
+    if (spent !== quote.cost) {
+      restore();
+      return { ok: false, reason: 'failed' };
+    }
+    return { ok: true, cost: spent, purchases, quote };
+  }
+
   // The welcome screen commits the exact bundle the player saw. Reprice it before
   // touching inventory, in case cooling requirements or a shop price changed.
   function buyRecommendation(state, plan, maxLoad = Infinity) {
@@ -1080,8 +1125,81 @@
     if (!quote || quote.cost !== plan.cost || state.money < quote.cost || quote.projectedLoad >= maxLoad ||
         quote.steps.length !== plan.steps.length || !quote.steps.every((step, i) =>
           step.kind === plan.steps[i]?.kind && step.id === plan.steps[i]?.id)) return { ok: false };
-    const purchases = quote.steps.map(({ kind, id }) => ({ kind, id, ...buy(state, kind, id) }));
-    return { ok: true, cost: quote.cost, purchases };
+    const result = buyPlan(state, plan.kind, plan.id, 1, plan.cost);
+    return result.ok ? { ok: true, cost: result.cost, purchases: result.purchases } : { ok: false };
+  }
+
+  // The cheapest cooling, one cooler at a time, that brings `state` back to full speed at
+  // its current Power. Reads a copy; never changes the save.
+  // Returns { cost, steps, coolers: [{ id, count }], capacity } or null when no cooler is on sale.
+  function coolingToFullSpeed(state, st = stats(state), limit = UPGRADE_COOLING_STEPS) {
+    // Coolers change only capacity: heat, modifiers and per-cooler capacity stay fixed.
+    const trial = { ...state, coolers: { ...state.coolers } };
+    const base = baseCoolingCapacity(trial);
+    const mult = st.cooling / base;
+    let capacity = base;
+    const steps = [];
+    let total = 0;
+    for (let i = 0; st.heat / (capacity * mult) > st.freeLoad && i < limit; i++) {
+      const id = cheapestCoolerFor(trial, st);
+      if (!id) return null;
+      total += cost(trial, 'cooler', id);
+      addToInventory(trial, 'cooler', id, 1);
+      capacity += COOLER_BY_ID[id].cooling;
+      steps.push({ kind: 'cooler', id });
+    }
+    if (st.heat / (capacity * mult) > st.freeLoad) return null;
+    const coolers = groupSteps(steps).map(({ id, count }) => ({ id, count }));
+    return { cost: total, steps, coolers, capacity: (capacity - base) * mult };
+  }
+
+  function rateAtPower(state, power) {
+    const trial = { ...state, power, counters: { ...state.counters, everOverheated: 1 } };
+    return stats(trial);
+  }
+
+  // What buying `count` of an item would do to the room, before any money is spent:
+  //   before / after  heat load, throttle and income now and right after the plain purchase;
+  //   bundle          the shop quote for the same purchase with the cooling it needs;
+  //   cooling         that cooling on its own (cost, coolers, capacity), null when none is needed;
+  //   power           the most productive Power step after the plain purchase, when it is
+  //                   lower than the current setting, with the load and income it gives;
+  //   danger          true when the plain purchase would cross into fire risk.
+  function purchaseImpact(state, kind, id, count = 1) {
+    if ((kind !== 'machine' && kind !== 'upgrade') || !availableForAdvice(state, kind, id)) return null;
+    if (!Number.isInteger(count) || count < 1 || count > CONFIG.maxBulkBuy || (kind === 'upgrade' && count !== 1)) return null;
+    const now = stats(state);
+    const trial = { ...state, machines: { ...state.machines }, upgrades: [...state.upgrades] };
+    addToInventory(trial, kind, id, count);
+    const after = stats(trial, modifiers(trial));
+    const view = st => ({ load: st.load, throttle: st.throttle, income: st.income, heat: st.heat, cooling: st.cooling });
+    const bundle = purchaseQuote(state, kind, id, count);
+    const slows = after.throttle < 1 && after.load > now.load + 1e-9;
+    const cooling = slows ? coolingToFullSpeed(trial, after) : null;
+    let power = null;
+    if (slows && !state.perkChoicePending) {
+      const ideal = bestPower(trial, after);
+      if (ideal < after.power) {
+        const at = rateAtPower(trial, ideal);
+        power = { value: ideal, load: at.load, throttle: at.throttle, income: at.income };
+      }
+    }
+    const danger = !after.fireImmune && after.load >= FIRE.dangerLoad && now.load < FIRE.dangerLoad;
+    return { kind, id, count, itemCost: bulkCost(state, kind, id, count), before: view(now), after: view(after),
+      slows, danger, cooling, power, bundle };
+  }
+
+  // The most units of a machine that can be bought with their cooling from current cash.
+  function maxAffordableBundle(state, id) {
+    let low = 0;
+    let high = maxAffordable(state, 'machine', id);
+    while (low < high) {
+      const mid = Math.ceil((low + high) / 2);
+      const quote = purchaseQuote(state, 'machine', id, mid);
+      if (quote && quote.cost <= state.money) low = mid;
+      else high = mid - 1;
+    }
+    return low;
   }
 
   // Live game ticks and the simulator call this after crediting production. Offline catch-up never calls it.
@@ -1149,7 +1267,7 @@
 
   function click(state, now = state.lastTick) {
     if (state.perkChoicePending) return 0;
-    const value = stats(state).clickValue;
+    const value = stats(state).spotClickValue;
     earn(state, value);
     state.clicks += 1;
     if (state.counters.bestTapBurst < TAP_BURST_COUNT && Number.isFinite(now)) {
@@ -1191,7 +1309,8 @@
   }
 
   function claimBonus(state, rng = Math.random) {
-    if (state.perkChoicePending) return null;
+    // Customers replace priority requests in the experiment: never pay both.
+    if (state.perkChoicePending || customersOn(state)) return null;
     const reward = rollBonusReward(state, stats(state), rng);
     earn(state, reward.amount);
     state.counters.bonusesCaught += 1;
@@ -1204,8 +1323,636 @@
     if (!state.perkChoicePending) state.counters.bonusesMissed += 1;
   }
 
+  // ---------------------------------------------------------------------------
+  // Walk-in customers (experimental, phase 2a). Nothing here runs unless
+  // state.customers.enabled is true; it is switched on only from a preview build.
+  //
+  // A customer brings a contract: rent a share of the machines for a while. The
+  // share's output goes to the job instead of normal income and job pay, and the
+  // job pays it back at a premium when it completes. A job pauses (and gives its
+  // share back) whenever a requirement stops being met, and a cancelled job pays
+  // what it already produced at the normal rate, so declining or cancelling never
+  // loses money. While customers are on, priority requests are switched off, so
+  // the two rewards can never stack.
+  // ---------------------------------------------------------------------------
+  const CUSTOMERS = {
+    firstGapSeconds: [25, 50],      // after the first machine, or after switching customers on
+    gapSeconds: [60, 120],          // between arrivals, live or away; at most maxWaiting wait
+    maxWaiting: 3, maxJobs: 2,
+    managerReviewSeconds: 15,       // one ticket at a time; the player may take it during review
+    managerCommission: 0.20,        // share of the bonus above normal production on a new standing order
+    maxShare: 0.6,                  // all accepted jobs together reserve at most this share
+    baseRate: 3,                    // pay per unit of work, before requirements
+    needRate: 0.4,                  // added per requirement (equipment, staff, heat, Power)
+    minuteRate: 0.1, maxMinuteRate: 0.6, // longer jobs pay a little more per unit of work
+    crewPrepMult: 0.5,              // the named crew member halves the preparation time
+  };
+  // stage: the first stage that sees it; until: the last (newer customers replace old ones).
+  // needs: machine {id, count}, staff id, maxLoad (heat as a share of cooling), minPower.
+  const CONTRACTS = [
+    { id: 'photos', stage: 1, until: 1, customer: 'Neighbour', name: 'Photo backup', icon: 'laptop',
+      share: 0.25, seconds: 30, prep: 6, crew: 'sibling', needs: {} },
+    { id: 'science', stage: 1, until: 1, customer: 'Kid next door', name: 'Science fair render', icon: 'tower',
+      share: 0.3, seconds: 45, prep: 8, crew: 'sibling', needs: { machine: { id: 'tower', count: 1 } } },
+    { id: 'bakery', stage: 1, until: 2, customer: 'Corner bakery', name: 'Holiday order rush', icon: 'heat',
+      share: 0.35, seconds: 60, prep: 8, crew: 'sibling', needs: { maxLoad: 1 } }, // the gentlest heat rule: no overheating
+    { id: 'lan', stage: 1, until: 2, customer: 'Gaming café', name: 'Tournament night', icon: 'fan',
+      share: 0.4, seconds: 90, prep: 10, crew: 'sysadmin', needs: { machine: { id: 'tower', count: 5 }, maxLoad: 0.85 } },
+    { id: 'wedding', stage: 2, until: 3, customer: 'Wedding videographer', name: 'Video render', icon: 'rack',
+      share: 0.3, seconds: 120, prep: 10, crew: 'manager', needs: { machine: { id: 'rack', count: 3 } } },
+    { id: 'archive', stage: 2, until: 4, customer: 'Law office', name: 'Archive migration', icon: 'box',
+      share: 0.4, seconds: 300, prep: 15, crew: 'manager', needs: {} },
+    { id: 'crunch', stage: 2, until: 3, customer: 'Indie studio', name: 'Launch-day build', icon: 'gpu',
+      share: 0.35, seconds: 150, prep: 12, crew: 'sysadmin', needs: { minPower: 1.15, maxLoad: 1 } },
+    { id: 'lab', stage: 3, until: 4, customer: 'University lab', name: 'Climate simulation', icon: 'liquid',
+      share: 0.35, seconds: 240, prep: 15, crew: 'sysadmin', needs: { staff: 'sysadmin', maxLoad: 0.8 } },
+    { id: 'training', stage: 3, until: 4, customer: 'AI startup', name: 'Model training', icon: 'cluster',
+      share: 0.45, seconds: 360, prep: 20, crew: 'manager', needs: { machine: { id: 'cluster', count: 10 }, minPower: 1.1 } },
+    { id: 'quarter', stage: 4, until: 4, customer: 'Bank', name: 'Quarter-end close', icon: 'mainframe',
+      share: 0.4, seconds: 480, prep: 20, crew: 'sysadmin', needs: { staff: 'sysadmin', maxLoad: 0.85, machine: { id: 'mainframe', count: 5 } } },
+  ];
+  const CONTRACT_BY_ID = byId(CONTRACTS);
+  const customerNotices = new WeakMap();
+  const defaultManagerOrder = { enabled: false, maxShare: CUSTOMERS.maxShare, types: CONTRACTS.map(def => def.id) };
+  const defaultCoolingOrder = { enabled: false, budget: 0 };
+
+  function customerOrders(state) {
+    const c = state.customers;
+    const manager = c?.orders?.manager || defaultManagerOrder;
+    const setupWait = setupQueue(state, 'manager').setupWait;
+    return { manager: { ...manager, types: [...manager.types], setupWait,
+      review: c?.managerReview ? { ...c.managerReview, pausedForSetup: setupWait > 0 } : null },
+      sysadmin: { ...(c?.orders?.sysadmin || defaultCoolingOrder),
+      spent: (c?.jobs || []).reduce((sum, job) => sum + (job.coolingSpent || 0), 0) } };
+  }
+
+  // Only a player's explicit settings are stored. A malformed imported order must never widen
+  // its list of contracts or enable spending. The two orders migrate independently.
+  function storeCustomerOrder(c, role, patch) {
+    if (!patch || typeof patch !== 'object' || Array.isArray(patch)) return false;
+    const defaults = role === 'manager' ? defaultManagerOrder : role === 'sysadmin' ? defaultCoolingOrder : null;
+    if (!defaults || !Object.keys(patch).length || Object.keys(patch).some(key => !Object.hasOwn(defaults, key))) return false;
+    const order = { ...defaults, ...c.orders?.[role], ...patch };
+    if (typeof order.enabled !== 'boolean') return false;
+    if (role === 'manager') {
+      if (!Number.isFinite(order.maxShare) || order.maxShare < 0 || order.maxShare > CUSTOMERS.maxShare ||
+          !Array.isArray(order.types) || order.types.some(id => typeof id !== 'string' || !Object.hasOwn(CONTRACT_BY_ID, id))) return false;
+      order.types = defaultManagerOrder.types.filter(id => order.types.includes(id));
+      if (c.managerReview && JSON.stringify(order) !== JSON.stringify(c.orders?.manager)) delete c.managerReview;
+    } else if (!Number.isFinite(order.budget) || order.budget < 0 || order.budget > Number.MAX_SAFE_INTEGER) return false;
+    (c.orders ||= {})[role] = order;
+    return true;
+  }
+
+  function setCustomerOrder(state, role, patch) {
+    return !!(customersOn(state) && state.staff[role] && storeCustomerOrder(state.customers, role, patch));
+  }
+
+  function contractRate(def) {
+    const n = def.needs;
+    const needs = (n.machine ? 1 : 0) + (n.staff ? 1 : 0) + (n.maxLoad !== undefined ? 1 : 0) + (n.minPower ? 1 : 0);
+    const minutes = Math.min(CUSTOMERS.maxMinuteRate, CUSTOMERS.minuteRate * Math.floor(def.seconds / 60));
+    return Math.round((CUSTOMERS.baseRate + CUSTOMERS.needRate * needs + minutes) * 100) / 100;
+  }
+
+  function customersOn(state) {
+    return !!state.customers?.enabled;
+  }
+
+  function newCustomerCounters() {
+    return { arrived: 0, accepted: 0, declined: 0, replaced: 0, cancelled: 0, completed: 0, paid: 0, extra: 0,
+      runSeconds: 0, pausedSeconds: 0, heatPausedSeconds: 0 };
+  }
+
+  function customerGap(range, rng) {
+    return range[0] + rng() * (range[1] - range[0]);
+  }
+
+  function setCustomersEnabled(state, on, rng = Math.random) {
+    if (on) {
+      if (customersOn(state)) return true;
+      state.customers = { enabled: true, waiting: [], jobs: [], seq: state.customers?.seq || 0,
+        nextIn: customerGap(CUSTOMERS.firstGapSeconds, rng), counters: state.customers?.counters || newCustomerCounters() };
+      // Priority requests are off while customers are on: no pending flight or timer survives.
+      delete state.priorityWaitSeconds;
+      delete state.priorityWasFlying;
+      fitGoalsToRewards(state, rng);
+      return true;
+    }
+    if (!state.customers) return false;
+    for (const job of [...state.customers.jobs]) cancelCustomerJob(state, job.id);
+    state.customers.enabled = false;
+    state.customers.waiting = [];
+    delete state.customers.managerReview;
+    fitGoalsToRewards(state, rng);
+    return false;
+  }
+
+  // A goal that the current reward system cannot complete (a priority request while customers
+  // are on, a customer job while they are off) is redrawn.
+  function fitGoalsToRewards(state, rng = Math.random) {
+    const board = state.goals;
+    if (!board) return;
+    const impossible = customersOn(state) ? 'priority' : 'customer';
+    for (let i = 0; i < board.slots.length; i++) {
+      if (board.slots[i]?.kind === impossible && !replaceGoal(state, i, rng)) board.slots[i] = null;
+    }
+  }
+
+  // A new run starts with an empty counter and a fresh first arrival.
+  function resetCustomerRun(state, rng = Math.random) {
+    if (!state.customers) return;
+    state.customers.waiting = [];
+    state.customers.jobs = [];
+    delete state.customers.managerReview;
+    state.customers.nextIn = customerGap(CUSTOMERS.firstGapSeconds, rng);
+  }
+
+  // Unmet requirements. `st` supplies heat load and Power; it never depends on the jobs themselves.
+  function contractShortfalls(state, def, st) {
+    const n = def.needs, missing = [];
+    if (n.machine && (state.machines[n.machine.id] || 0) < n.machine.count) {
+      missing.push({ kind: 'machine', id: n.machine.id, count: n.machine.count, have: state.machines[n.machine.id] || 0 });
+    }
+    if (n.staff && !state.staff[n.staff]) missing.push({ kind: 'staff', id: n.staff });
+    if (n.maxLoad !== undefined && st.load > n.maxLoad + 1e-9) missing.push({ kind: 'heat', limit: n.maxLoad, now: st.load });
+    if (n.minPower && st.power < n.minPower - 1e-9) missing.push({ kind: 'power', limit: n.minPower, now: st.power });
+    return missing;
+  }
+
+  function jobRunning(state, job, st) {
+    return job.prepLeft <= 0 && contractShortfalls(state, CONTRACT_BY_ID[job.type], st).length === 0;
+  }
+
+  function reservedShare(state, st) {
+    if (!customersOn(state)) return 0;
+    let share = 0;
+    for (const job of state.customers.jobs) if (jobRunning(state, job, st)) share += job.share;
+    return Math.min(CUSTOMERS.maxShare, share);
+  }
+
+  function customerKey(state) {
+    if (!customersOn(state) || !state.customers.jobs.length) return '';
+    return state.customers.jobs.map(job => job.id + (job.prepLeft > 0 ? 'p' : 'r')).join();
+  }
+
+  // Which contracts can walk in now: this stage's customers, with equipment the run has revealed.
+  function contractPool(state) {
+    const stage = currentStage(state);
+    return CONTRACTS.filter(def => {
+      if (def.stage > stage || def.until < stage) return false;
+      const n = def.needs;
+      if (n.machine && !isRevealed(state, 'machine', n.machine.id)) return false;
+      if (n.staff && !state.staff[n.staff] && !isRevealed(state, 'staff', n.staff)) return false;
+      if (n.minPower && !powerUnlocked(state)) return false;
+      return true;
+    });
+  }
+
+  function customerArrives(state, rng) {
+    const c = state.customers;
+    const waiting = new Set(c.waiting.map(t => t.type));
+    let pool = contractPool(state);
+    if (pool.some(def => !waiting.has(def.id))) pool = pool.filter(def => !waiting.has(def.id));
+    // The very first customer brings a job with no requirements, so the first contract can't pause.
+    if (c.counters.arrived === 0 && pool.some(def => !Object.keys(def.needs).length)) {
+      pool = pool.filter(def => !Object.keys(def.needs).length);
+    }
+    if (!pool.length) return null;
+    const def = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+    if (c.waiting.length >= CUSTOMERS.maxWaiting) {
+      const replaced = c.waiting.shift();
+      if (c.managerReview?.ticketId === replaced.id) delete c.managerReview;
+      c.counters.replaced++;
+    }
+    const ticket = { id: ++c.seq, type: def.id };
+    c.waiting.push(ticket);
+    c.counters.arrived++;
+    noteCustomer(state, { type: 'arrived', ticket, def });
+    return ticket;
+  }
+
+  // Arrivals follow the clock, live or away. Nothing expires; a fourth customer replaces the oldest.
+  function tickCustomers(state, seconds, rng = Math.random) {
+    const c = state.customers;
+    if (!c?.enabled || state.perkChoicePending || !(seconds > 0) || machineCount(state) === 0) return;
+    c.nextIn -= seconds;
+    for (let n = 0; c.nextIn <= 0 && n < CUSTOMERS.maxWaiting; n++) {
+      customerArrives(state, rng);
+      c.nextIn += customerGap(CUSTOMERS.gapSeconds, rng);
+    }
+    if (c.nextIn <= 0) c.nextIn = customerGap(CUSTOMERS.gapSeconds, rng);
+  }
+
+  function noteCustomer(state, notice) {
+    if (!customerNotices.has(state)) customerNotices.set(state, []);
+    const queue = customerNotices.get(state);
+    queue.push(notice);
+    if (queue.length > 20) queue.shift();
+  }
+
+  function takeCustomerNotices(state) {
+    const queue = customerNotices.get(state) || [];
+    customerNotices.delete(state);
+    return queue;
+  }
+
+  function prepSeconds(state, def) {
+    return def.prep * (state.staff[def.crew] ? CUSTOMERS.crewPrepMult : 1);
+  }
+
+  // Accepted order determines whose setup the employee starts next (ticket numbers record
+  // arrival order, which need not match acceptance order). Manual preparation is unchanged.
+  function setupQueue(state, crew, job) {
+    let setupWait = 0, queuedBehind = null;
+    if (state.staff[crew] && (!job || job.prepLeft > 0)) {
+      for (const prior of state.customers?.jobs || []) {
+        if (prior === job) break;
+        if (prior.prepLeft > 0 && CONTRACT_BY_ID[prior.type].crew === crew) {
+          setupWait += prior.prepLeft;
+          queuedBehind = prior.id;
+        }
+      }
+    }
+    return { setupWait, queuedBehind };
+  }
+
+  // Machine income per second at 100% Power and full speed: the yardstick for a job's size.
+  function ratedCapacity(st) {
+    return st.power > 0 ? st.rawMachineIncome / st.power : 0;
+  }
+
+  // Everything a ticket card shows. `clicksPerSecond` estimates the job pay a reservation costs.
+  function customerQuote(state, ticketId, clicksPerSecond = 0) {
+    const c = state.customers;
+    const ticket = c?.waiting.find(t => t.id === ticketId);
+    if (!ticket) return null;
+    const def = CONTRACT_BY_ID[ticket.type];
+    const { mod, current: st } = currentProduction(state);
+    const rate = contractRate(def);
+    const work = def.share * ratedCapacity(st) * def.seconds;
+    const pay = work * rate;
+    const review = c.managerReview?.ticketId === ticketId ? c.managerReview : null;
+    const managerReviewWork = review ? Math.min(review.work, work) : null;
+    const managerReviewRate = review ? Math.min(review.rate, rate) : null;
+    const jobPayShare = clicksPerSecond * CONFIG.jobIncomeShare * mod.jobShareMult * mod.handPayMult +
+      st.siblingJobsPerSecond * CONFIG.siblingIncomeShare * mod.jobShareMult;
+    const jobPayLoss = def.share * st.fullMachineIncome * jobPayShare * def.seconds;
+    const shortfalls = contractShortfalls(state, def, st);
+    const blockers = shortfalls.filter(s => s.kind === 'machine' || s.kind === 'staff');
+    const used = c.jobs.reduce((sum, job) => sum + job.share, 0);
+    if (c.jobs.length >= CUSTOMERS.maxJobs) blockers.push({ kind: 'busy', max: CUSTOMERS.maxJobs });
+    else if (used + def.share > CUSTOMERS.maxShare + 1e-9) blockers.push({ kind: 'capacity', free: CUSTOMERS.maxShare - used });
+    if (!(work > 0)) blockers.push({ kind: 'income' });
+    if (state.perkChoicePending) blockers.push({ kind: 'perk' });
+    return { ticket, def, rate, share: def.share, seconds: def.seconds, prep: prepSeconds(state, def), crewHired: !!state.staff[def.crew], ...setupQueue(state, def.crew),
+      managerReviewLeft: review?.secondsLeft ?? null, managerReviewWork, managerReviewRate,
+      managerReviewPay: review ? managerReviewWork * managerReviewRate : null, managerReviewPaused: !!review && setupQueue(state, 'manager').setupWait > 0,
+      work, pay, extra: pay - work, jobPayLoss, net: pay - work - jobPayLoss,
+      conditions: shortfalls.filter(s => s.kind === 'heat' || s.kind === 'power'), blockers, canAccept: blockers.length === 0 };
+  }
+
+  function acceptCustomer(state, ticketId, clicksPerSecond = 0) {
+    if (!customersOn(state)) return { ok: false, reason: 'disabled' };
+    const quote = customerQuote(state, ticketId, clicksPerSecond);
+    if (!quote) return { ok: false, reason: 'missing' };
+    if (!quote.canAccept) return { ok: false, reason: quote.blockers[0].kind };
+    return { ok: true, job: startCustomerJob(state, quote, quote.work, quote.rate) };
+  }
+
+  function startCustomerJob(state, quote, work, rate) {
+    const ticketId = quote.ticket.id;
+    const c = state.customers;
+    c.waiting = c.waiting.filter(t => t.id !== ticketId);
+    if (c.managerReview?.ticketId === ticketId) delete c.managerReview;
+    const job = { id: ticketId, type: quote.def.id, share: quote.share, rate,
+      work, done: 0, prepLeft: quote.prep, prep: quote.prep };
+    c.jobs.push(job);
+    c.counters.accepted++;
+    return job;
+  }
+
+  function declineCustomer(state, ticketId) {
+    const c = state.customers;
+    if (!c?.enabled || !c.waiting.some(t => t.id === ticketId)) return false;
+    c.waiting = c.waiting.filter(t => t.id !== ticketId);
+    if (c.managerReview?.ticketId === ticketId) delete c.managerReview;
+    c.counters.declined++;
+    return true;
+  }
+
+  // Cancelling releases the share at once and pays what it produced at the normal rate.
+  function cancelCustomerJob(state, jobId) {
+    const c = state.customers;
+    const job = c?.jobs.find(j => j.id === jobId);
+    if (!job) return 0;
+    c.jobs = c.jobs.filter(j => j.id !== jobId);
+    c.counters.cancelled++;
+    const paid = earn(state, job.done);
+    c.counters.paid += paid;
+    return paid;
+  }
+
+  function customerJobStatus(state, job, st = stats(state)) {
+    const def = CONTRACT_BY_ID[job.type];
+    const shortfalls = contractShortfalls(state, def, st);
+    const phase = job.prepLeft > 0 ? 'prep' : shortfalls.length ? 'paused' : 'running';
+    const speed = phase === 'running' ? job.share * st.fullMachineIncome : 0;
+    const queue = setupQueue(state, def.crew, job);
+    return { job, def, phase, shortfalls, ...queue, progress: job.work > 0 ? Math.min(1, job.done / job.work) : 1,
+      secondsLeft: phase === 'prep' ? queue.setupWait + job.prepLeft + (job.work - job.done) / Math.max(1e-9, job.share * st.fullMachineIncome)
+        : speed > 0 ? (job.work - job.done) / speed : Infinity,
+      pay: job.work * job.rate };
+  }
+
+  // The coolers (cheapest per unit first) that bring heat load down to `limit` at today's heat.
+  function coolingForLoad(state, st, limit, maxSteps = 500, budget = Infinity) {
+    const trial = { ...state, coolers: { ...state.coolers } };
+    const mult = st.cooling / baseCoolingCapacity(trial);
+    let capacity = baseCoolingCapacity(trial), total = 0;
+    const steps = [];
+    for (let i = 0; st.heat / (capacity * mult) > limit + 1e-9; i++) {
+      const id = i < maxSteps && cheapestCoolerFor(trial, st);
+      if (!id) return null;
+      total += cost(trial, 'cooler', id);
+      if (total > budget) return null;
+      addToInventory(trial, 'cooler', id, 1);
+      capacity += COOLER_BY_ID[id].cooling;
+      steps.push({ kind: 'cooler', id });
+    }
+    return { cost: total, steps, coolers: groupSteps(steps).map(({ id, count }) => ({ id, count })) };
+  }
+
+  // How to clear one unmet requirement: the current and required values and the cheapest fix.
+  //   heat    { coolers: [{id, count}], cost, lowerPower }   lowerPower: Power is above normal
+  //   power   { power }                                      the slider value that meets it
+  //   machine { id, count, cost }                            the machines still missing
+  //   staff   { id, cost }
+  function contractFix(state, gap, st = stats(state)) {
+    if (gap.kind === 'heat') {
+      const plan = coolingForLoad(state, st, gap.limit);
+      return { kind: 'heat', now: gap.now, need: gap.limit, coolers: plan?.coolers || [], cost: plan?.cost ?? null,
+        lowerPower: st.power > POWER.normal + 1e-9 };
+    }
+    if (gap.kind === 'power') return { kind: 'power', now: gap.now, need: gap.limit, power: gap.limit, unlocked: powerUnlocked(state, st) };
+    if (gap.kind === 'machine') {
+      const count = gap.count - gap.have;
+      return { kind: 'machine', now: gap.have, need: gap.count, id: gap.id, count, cost: bulkCost(state, 'machine', gap.id, count) };
+    }
+    if (gap.kind === 'staff') return { kind: 'staff', now: 0, need: 1, id: gap.id, cost: cost(state, 'staff', gap.id) };
+    return null;
+  }
+
+  // Jobs that a purchase plan would pause: each job preparing or running now that would miss a
+  // requirement once `steps` (one unit each, as bestBuy returns them) are bought.
+  function contractsPausedBy(state, steps) {
+    if (!customersOn(state) || !state.customers.jobs.length || !steps?.length) return [];
+    const now = stats(state);
+    const trial = { ...state, machines: { ...state.machines }, coolers: { ...state.coolers },
+      upgrades: [...state.upgrades], staff: { ...state.staff } };
+    for (const step of steps) addToInventory(trial, step.kind, step.id, 1);
+    const after = stats(trial, modifiers(trial));
+    const paused = [];
+    for (const job of state.customers.jobs) {
+      const def = CONTRACT_BY_ID[job.type];
+      if (contractShortfalls(state, def, now).length) continue;
+      const gaps = contractShortfalls(trial, def, after);
+      if (gaps.length) paused.push({ job, def, shortfalls: gaps });
+    }
+    return paused;
+  }
+
+  // The next moment a job finishes preparing or completes at the current rates.
+  function nextCustomerBoundary(state, st) {
+    let next = Infinity;
+    for (const job of state.customers.jobs) {
+      if (job.prepLeft > 0) {
+        if (!setupQueue(state, CONTRACT_BY_ID[job.type].crew, job).setupWait) next = Math.min(next, job.prepLeft);
+      }
+      else if (jobRunning(state, job, st)) {
+        const speed = job.share * st.fullMachineIncome;
+        if (speed > 0) next = Math.min(next, Math.max(0, (job.work - job.done) / speed));
+      }
+    }
+    return next;
+  }
+
+  function customerOrdersActive(state) {
+    const orders = state.customers?.orders;
+    return customersOn(state) && !!((state.staff.manager && orders?.manager?.enabled) ||
+      (state.staff.sysadmin && orders?.sysadmin?.enabled));
+  }
+
+  const orderCoolingPlans = new WeakMap();
+  function affordableCoolingPlan(state, job, production, target, budget, available) {
+    const old = orderCoolingPlans.get(job);
+    if (old && old.production === production && old.budget === budget && old.available === available) return old.plan;
+    const plan = coolingForLoad(state, production.current, target, 500, budget);
+    orderCoolingPlans.set(job, { production, budget, available, plan });
+    return plan;
+  }
+
+  // Buy the complete cooling plan only if the triggering contract can pay for it within
+  // its allowance. Other accepted jobs benefit from the equipment without being charged.
+  // If only cash is short, schedule the next check when spot production can cover the bill.
+  function protectCustomerCooling(state, away) {
+    const c = state.customers, order = c.orders.sysadmin;
+    let nextCash = Infinity;
+    if (!state.staff.sysadmin || !order?.enabled || !order.budget) return nextCash;
+    for (const job of c.jobs) {
+      const def = CONTRACT_BY_ID[job.type], limit = def.needs.maxLoad;
+      const remaining = order.budget - (job.coolingSpent || 0);
+      if (!limit || remaining <= 0) continue;
+      const production = currentProduction(state), st = production.current, target = limit - 0.05;
+      if (st.load <= target + 1e-9) continue;
+      let available = 0;
+      for (let i = 0; i < COOLERS.length; i++) {
+        const cooler = COOLERS[i];
+        if (isRevealed(state, 'cooler', cooler.id)) available |= 1 << i;
+        else if (st.spotIncome > 0 && meetsRequirements(state, cooler)) {
+          const earnings = revealPoint('cooler', cooler.id, state) - state.lifetime;
+          if (earnings > 0) nextCash = Math.min(nextCash, earnings / st.spotIncome);
+        }
+      }
+      const plan = affordableCoolingPlan(state, job, production, target, remaining, available);
+      if (!plan) continue;
+      if (plan.cost > state.money) {
+        if (st.spotIncome > 0) nextCash = Math.min(nextCash, (plan.cost - state.money) / st.spotIncome);
+        continue;
+      }
+      for (const { id } of plan.steps) buy(state, 'cooler', id);
+      job.coolingSpent = (job.coolingSpent || 0) + plan.cost;
+      c.counters.coolingSpent = (c.counters.coolingSpent || 0) + plan.cost;
+      state.counters.sysadminPurchases += plan.steps.length;
+      noteCustomer(state, { type: 'order-cooling', job, def, cost: plan.cost, coolers: plan.coolers, away });
+    }
+    return nextCash;
+  }
+
+  function managerOfferRate(rate) {
+    return 1 + (rate - 1) * (1 - CUSTOMERS.managerCommission);
+  }
+
+  function fillCustomerOrders(state, away) {
+    const c = state.customers, order = c.orders.manager;
+    const nextCash = protectCustomerCooling(state, away);
+    if (!state.staff.manager || !order?.enabled || !order.types.length || c.jobs.length >= CUSTOMERS.maxJobs) {
+      delete c.managerReview;
+      return nextCash;
+    }
+    const used = c.jobs.reduce((sum, job) => sum + job.share, 0);
+    const managerBusy = setupQueue(state, 'manager').setupWait > 0;
+    const eligible = ticket => {
+      if (!order.types.includes(ticket.type) || used + CONTRACT_BY_ID[ticket.type].share > order.maxShare + 1e-9) return false;
+      const q = customerQuote(state, ticket.id);
+      const rate = q.managerReviewRate ?? managerOfferRate(q.rate);
+      return q.canAccept && !q.conditions.length && (!q.setupWait || (managerBusy && q.def.crew === 'manager')) &&
+        q.work * (rate - 1) > q.jobPayLoss;
+    };
+    let reviewed = c.managerReview && c.waiting.find(t => t.id === c.managerReview.ticketId);
+    if (!reviewed || !eligible(reviewed)) {
+      delete c.managerReview;
+      if (managerBusy) return nextCash;
+      reviewed = c.waiting.find(eligible);
+      if (!reviewed) return nextCash;
+      const quote = customerQuote(state, reviewed.id);
+      // Store the net offer once. Loading a pending review honours the rate already quoted.
+      c.managerReview = { ticketId: reviewed.id, secondsLeft: CUSTOMERS.managerReviewSeconds, work: quote.work, rate: managerOfferRate(quote.rate) };
+    }
+    if (managerBusy) return nextCash;
+    if (c.managerReview.secondsLeft > 0) return Math.min(nextCash, c.managerReview.secondsLeft);
+    const quote = customerQuote(state, reviewed.id);
+    const job = startCustomerJob(state, quote, quote.managerReviewWork, quote.managerReviewRate);
+    c.counters.autoAccepted = (c.counters.autoAccepted || 0) + 1;
+    noteCustomer(state, { type: 'order-accepted', job, def: quote.def, away });
+    return fillCustomerOrders(state, away); // the next review starts now, with its full duration
+  }
+
+  // A long absence can contain many arrivals, starts and payouts. Advance directly to the
+  // next actionable boundary, using the same clock on live frames and during catch-up.
+  function creditOrderInterval(state, seconds, rng, away, credit) {
+    let left = seconds;
+    while (left > 0) {
+      const c = state.customers, ticking = machineCount(state) > 0 && !state.perkChoicePending;
+      if (ticking && c.nextIn <= 0) {
+        customerArrives(state, rng);
+        c.nextIn = customerGap(CUSTOMERS.gapSeconds, rng);
+      }
+      const cash = fillCustomerOrders(state, away);
+      const boundary = Math.min(cash, ticking ? c.nextIn : Infinity, nextCustomerBoundary(state, stats(state)));
+      // A fully completed imported job or sub-microsecond cash remainder settles in this slice.
+      const step = Math.min(left, Math.max(1e-6, boundary));
+      const reviewing = c.managerReview && !setupQueue(state, 'manager').setupWait;
+      credit(step, seconds - left);
+      if (reviewing) {
+        const remaining = c.managerReview.secondsLeft - step;
+        c.managerReview.secondsLeft = remaining > 1e-9 ? remaining : 0;
+      }
+      if (ticking) tickCustomers(state, step, rng);
+      left = Math.max(0, left - step);
+    }
+  }
+
+  function workCustomers(state, st, seconds) {
+    const c = state.customers;
+    let paid = 0;
+    const working = new Set();
+    for (const job of [...c.jobs]) {
+      if (job.prepLeft > 0) {
+        const role = CONTRACT_BY_ID[job.type].crew;
+        if (state.staff[role] && working.has(role)) {
+          c.counters.queuedSetupSeconds = (c.counters.queuedSetupSeconds || 0) + seconds;
+          continue;
+        }
+        working.add(role);
+        job.prepLeft = Math.max(0, job.prepLeft - seconds);
+        if (job.prepLeft < 1e-9) job.prepLeft = 0;
+        continue;
+      }
+      const missing = contractShortfalls(state, CONTRACT_BY_ID[job.type], st);
+      if (missing.length) {
+        c.counters.pausedSeconds += seconds;
+        if (missing.some(m => m.kind === 'heat')) c.counters.heatPausedSeconds += seconds;
+        continue;
+      }
+      job.done += job.share * st.fullMachineIncome * seconds;
+      c.counters.runSeconds += seconds;
+      if (job.done >= job.work * (1 - 1e-9)) {
+        c.jobs = c.jobs.filter(j => j !== job);
+        const amount = earn(state, job.work * job.rate);
+        c.counters.completed++;
+        c.counters.paid += amount;
+        c.counters.extra += amount - job.work;
+        paid += amount;
+        noteCustomer(state, { type: 'completed', job, def: CONTRACT_BY_ID[job.type], amount, extra: amount - job.work });
+      }
+    }
+    return paid;
+  }
+
+  function restoreCustomers(s, raw) {
+    if (!raw || typeof raw !== 'object' || raw.enabled !== true) return;
+    const counters = newCustomerCounters();
+    for (const key of Object.keys(counters)) counters[key] = nonNegative(raw.counters?.[key]);
+    for (const key of ['autoAccepted', 'coolingSpent', 'queuedSetupSeconds']) {
+      if (nonNegative(raw.counters?.[key])) counters[key] = raw.counters[key];
+    }
+    const seq = count(raw.seq);
+    const ids = new Set();
+    const valid = t => t && CONTRACT_BY_ID[t.type] && Number.isSafeInteger(t.id) && t.id > 0 && t.id <= seq && !ids.has(t.id) && ids.add(t.id);
+    const waiting = (Array.isArray(raw.waiting) ? raw.waiting : []).filter(valid).slice(-CUSTOMERS.maxWaiting)
+      .map(t => ({ id: t.id, type: t.type }));
+    const jobs = [];
+    let share = 0;
+    for (const j of Array.isArray(raw.jobs) ? raw.jobs : []) {
+      if (!valid(j) || jobs.length >= CUSTOMERS.maxJobs) continue;
+      const def = CONTRACT_BY_ID[j.type];
+      // Size and rate were fixed at acceptance. Keep them through later tuning, within sane bounds.
+      const jobShare = Number.isFinite(j.share) && j.share > 0 ? j.share : 0;
+      if (!jobShare || share + jobShare > CUSTOMERS.maxShare + 1e-9 || !(j.rate >= 1 && j.rate <= 10)) continue;
+      const work = nonNegative(j.work);
+      if (!(work > 0)) continue;
+      share += jobShare;
+      const job = { id: j.id, type: j.type, share: jobShare, rate: j.rate, work, done: Math.min(work, nonNegative(j.done)),
+        prepLeft: Math.min(def.prep, nonNegative(j.prepLeft)), prep: Math.min(def.prep, nonNegative(j.prep) || def.prep) };
+      if (nonNegative(j.coolingSpent)) job.coolingSpent = Math.min(Number.MAX_SAFE_INTEGER, j.coolingSpent);
+      jobs.push(job);
+    }
+    const nextIn = Number.isFinite(raw.nextIn) ? Math.min(Math.max(0, raw.nextIn), CUSTOMERS.gapSeconds[1]) : CUSTOMERS.firstGapSeconds[1];
+    s.customers = { enabled: true, waiting, jobs, seq, nextIn, counters };
+    for (const role of ['manager', 'sysadmin']) {
+      const saved = raw.orders?.[role];
+      const defaults = role === 'manager' ? defaultManagerOrder : defaultCoolingOrder;
+      if (saved && Object.keys(defaults).every(key => Object.hasOwn(saved, key))) storeCustomerOrder(s.customers, role, saved);
+    }
+    const review = raw.managerReview, manager = s.customers.orders?.manager;
+    if (s.staff.manager && manager?.enabled && waiting.some(t => t.id === review?.ticketId && manager.types.includes(t.type)) &&
+        nonNegative(review.work) > 0 && Number.isFinite(review.rate) && review.rate >= 1 && review.rate <= 10 &&
+        Number.isFinite(review.secondsLeft) && review.secondsLeft >= 0 && review.secondsLeft <= CUSTOMERS.managerReviewSeconds) {
+      s.customers.managerReview = { ticketId: review.ticketId, secondsLeft: review.secondsLeft, work: review.work, rate: review.rate };
+    }
+    // A save can never hold both rewards: no priority request survives loading with customers on.
+    delete s.priorityWaitSeconds;
+    delete s.priorityWasFlying;
+  }
+
   function creditProduction(state, rates, seconds) {
-    const amount = rates.income * seconds;
+    if (!customersOn(state) || !state.customers.jobs.length) return creditSpot(state, rates, seconds);
+    // Jobs change the split of income when they finish preparing or complete: credit in pieces.
+    let left = seconds, earned = 0, st = rates;
+    for (let guard = 0; left > 0 && guard < 20; guard++) {
+      const step = guard === 19 ? left : Math.min(left, nextCustomerBoundary(state, st));
+      earned += creditSpot(state, st, step);
+      earned += workCustomers(state, st, step);
+      left -= step;
+      if (left > 1e-9) st = stats(state);
+      else left = 0;
+    }
+    return earned;
+  }
+
+  function creditSpot(state, rates, seconds) {
+    const amount = (rates.spotIncome ?? rates.income) * seconds;
     earn(state, amount);
     if (rates.siblingJobsPerSecond) {
       const jobs = state.counters.siblingJobs + rates.siblingJobsPerSecond * seconds;
@@ -1415,8 +2162,8 @@
   }
 
   // Run the machines and staff for `seconds`. Income is constant between purchases.
-  function advance(state, seconds, { live = false, notices = [] } = {}) {
-    if (state.perkChoicePending || !(seconds > 0)) return 0;
+  function advance(state, seconds, { live = false, notices = [], rng = Math.random } = {}) {
+    if (state.perkChoicePending || !Number.isFinite(seconds) || !(seconds > 0)) return 0;
     const playing = live && seconds <= CONFIG.eventLiveGapSeconds;
     if (!playing) liveSession(state).fireGraceSeconds = FIRE.graceSeconds;
     let earned = 0;
@@ -1425,11 +2172,15 @@
       advancePowerStreak(state, playing ? st : null, duration);
       if (state.goals) updateGoalHeat(state, playing ? st : null, duration);
       earned += creditProduction(state, st, duration);
-      if (state.contract) advanceContract(state, st, duration, notices);
     };
+    const delegated = customerOrdersActive(state);
     creditOvertimeInterval(state, seconds, (duration, offset) => {
-      creditFireInterval(state, duration, playing, notices, offset, pay);
+      if (delegated) creditOrderInterval(state, duration, rng, !playing, (step, at) =>
+        creditFireInterval(state, step, playing, notices, offset + at, pay));
+      else creditFireInterval(state, duration, playing, notices, offset, pay);
     });
+    if (delegated) fillCustomerOrders(state, !playing);
+    else tickCustomers(state, seconds, rng);
     return earned;
   }
 
@@ -1463,6 +2214,8 @@
     const priorJobs = Math.floor(state.counters.siblingJobs);
     const cap = offlineCapSeconds(state);
     const credited = Math.min(seconds, cap);
+    const delegated = customerOrdersActive(state);
+    let settleAtCap = delegated && seconds > credited;
     let creditLeft = credited;
     let earned = 0;
     let throttleSeconds = 0;
@@ -1478,15 +2231,23 @@
       }
       earned += creditProduction(state, rates, paid);
       throttleSeconds += rates.throttle * paid;
-      if (state.contract) advanceContract(state, rates, paid, notices);
     }
     function creditSegment(duration) {
       const paid = Math.min(creditLeft, duration);
-      creditFireInterval(state, paid, playing, notices, credited - creditLeft, pay);
+      if (delegated) creditOrderInterval(state, paid, rng, !watching, (step, at) =>
+        creditFireInterval(state, step, playing, notices, credited - creditLeft + at, pay));
+      else creditFireInterval(state, paid, playing, notices, credited - creditLeft, pay);
       creditLeft -= paid;
+      if (settleAtCap && duration > paid) {
+        fillCustomerOrders(state, !watching);
+        settleAtCap = false;
+      }
     }
     tickEvents(state, seconds, rng, { watching, allowSpawn, notices,
       creditSegment: duration => creditOvertimeInterval(state, duration, creditSegment) });
+    // Effects expiring exactly now must be retired before judging whether a ticket can run.
+    if (delegated && credited > 0 && seconds === credited) fillCustomerOrders(state, !watching);
+    if (now >= state.lastTick) tickCustomers(state, delegated ? seconds - credited : seconds, rng);
     if (!credited || notices.length) recordRates(state, stats(state));
     const throttle = credited > 0 ? throttleSeconds / credited : stats(state).throttle;
     state.lastTick = now;
@@ -1497,104 +2258,6 @@
       else offlineTickets.delete(state);
     }
     return report;
-  }
-
-  // ---------------------------------------------------------------------------
-  // Client contracts
-  // ---------------------------------------------------------------------------
-
-  function contractUnlockKey(state, def) {
-    if (state.counters.machinesBought < CONTRACT_RULES.unlockMachinesBought && !state.contract) return 'machines';
-    if (def.unlock === 'overheat' && !hasPowerHistory(state)) return 'overheat';
-    if (def.unlock === 'rack' && !state.machines.rack) return 'rack';
-    if (def.unlock === 'gpu' && !state.machines.gpu) return 'gpu';
-    return null;
-  }
-
-  // Terms are quoted from current production and locked when the contract is signed.
-  function contractTerms(def, st) {
-    const terms = { durationSeconds: def.durationSeconds, reward: Math.max(1, Math.round(st.income * def.rewardSeconds)) };
-    if (def.requirement === 'income') terms.target = Math.floor(st.machineIncome * def.incomeShare * 100) / 100;
-    if (def.requirement === 'capacity') terms.target = Math.ceil(st.machineIncome * def.capacityGrowth * 100) / 100;
-    return terms;
-  }
-
-  function contractOffers(state, st = stats(state)) {
-    return CONTRACTS.map(def => {
-      const lock = contractUnlockKey(state, def);
-      const available = !lock && !state.perkChoicePending && st.machineIncome > 0;
-      return { id: def.id, def, lock, lockText: lock ? CONTRACT_UNLOCK_TEXT[lock] : '', available,
-        ...(available ? contractTerms(def, st) : {}) };
-    });
-  }
-
-  // Whether the signed contract's requirement holds at these production rates.
-  function contractRequirement(contract, st) {
-    const def = CONTRACT_BY_ID.get(contract.id);
-    const running = st.machineIncome > 0;
-    switch (def.requirement) {
-      case 'income': case 'capacity':
-        return { met: running && st.machineIncome >= contract.target, value: st.machineIncome, need: contract.target };
-      case 'headroom':
-        return { met: running && st.load <= def.maxLoad + 1e-9, value: st.load, need: def.maxLoad };
-      default:
-        return { met: running && st.power >= def.minPower - 1e-9 && st.throttle >= 1, value: st.power, need: def.minPower,
-          throttle: st.throttle };
-    }
-  }
-
-  function signContract(state, id) {
-    if (state.contract) return { ok: false, reason: 'busy' };
-    const offer = contractOffers(state).find(entry => entry.id === id);
-    if (!offer) return { ok: false, reason: 'unknown' };
-    if (!offer.available) return { ok: false, reason: offer.lock || 'unavailable' };
-    state.contract = { id, reward: offer.reward, durationSeconds: offer.durationSeconds, progress: 0 };
-    if (offer.target !== undefined) state.contract.target = offer.target;
-    return { ok: true, contract: { ...state.contract } };
-  }
-
-  function endContract(state) {
-    if (!state.contract) return { ok: false, reason: 'none' };
-    const contract = state.contract;
-    delete state.contract;
-    return { ok: true, contract };
-  }
-
-  function advanceContract(state, st, seconds, notices) {
-    const contract = state.contract;
-    if (!(seconds > 0) || !contractRequirement(contract, st).met) return;
-    contract.progress = Math.min(contract.durationSeconds, contract.progress + seconds);
-    if (contract.progress < contract.durationSeconds - 1e-9) return;
-    delete state.contract;
-    const paid = earn(state, contract.reward);
-    state.counters.contractsCompleted += 1;
-    state.counters.contractCashEarned += paid;
-    notices.push({ type: 'contract-complete', id: contract.id, reward: paid });
-  }
-
-  // Everything the board needs about the signed contract right now.
-  function contractStatus(state, st = stats(state)) {
-    const contract = state.contract;
-    if (!contract) return null;
-    const def = CONTRACT_BY_ID.get(contract.id);
-    const requirement = contractRequirement(contract, st);
-    return { id: contract.id, def, contract: { ...contract }, ...requirement,
-      progress: contract.progress / contract.durationSeconds,
-      remainingSeconds: Math.max(0, contract.durationSeconds - contract.progress) };
-  }
-
-  function restoreContract(raw) {
-    if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !CONTRACT_BY_ID.has(raw.id)) return null;
-    const def = CONTRACT_BY_ID.get(raw.id);
-    const { reward, durationSeconds, progress, target } = raw;
-    if (!Number.isFinite(reward) || reward <= 0 || !Number.isFinite(durationSeconds) || durationSeconds <= 0 ||
-        durationSeconds > 24 * 3600 || !Number.isFinite(progress) || progress < 0 || progress >= durationSeconds) return null;
-    const contract = { id: def.id, reward, durationSeconds, progress };
-    if (def.requirement === 'income' || def.requirement === 'capacity') {
-      if (!Number.isFinite(target) || target < 0) return null;
-      contract.target = target;
-    }
-    return contract;
   }
 
   // ---------------------------------------------------------------------------
@@ -1955,9 +2618,9 @@
     delete state.managerLastPurchase;
     if (state[LIVE_SESSION]) state[LIVE_SESSION].fireGraceSeconds = 0;
     delete state.goals;
-    delete state.contract;
     delete state.priorityWaitSeconds;
     delete state.priorityWasFlying;
+    resetCustomerRun(state);
     if (state[LIVE_SESSION]) {
       delete state[LIVE_SESSION].managerCheckedAt;
       state[LIVE_SESSION].taps.length = 0;
@@ -1976,6 +2639,7 @@
       case 'machine': case 'milestone': return state.machines[slot.machine];
       case 'earnings': return state.lifetime;
       case 'priority': return state.counters.bonusesCaught;
+      case 'customer': return state.customers?.counters.completed ?? 0;
       case 'jobs': return state.clicks;
       case 'upgrade': return Number(state.upgrades.includes(slot.upgrade));
       case 'incident': return state.counters.incidentsAccepted;
@@ -2037,7 +2701,8 @@
       }
     }
     add('earnings', earnTarget);
-    if (machineCount(state)) add('priority', 1);
+    // The experiment's customers replace priority requests, and the goal that goes with them.
+    if (machineCount(state)) add(customersOn(state) ? 'customer' : 'priority', 1);
     add('jobs', GOALS.handJobs);
     for (const u of UPGRADES) {
       if (!state.upgrades.includes(u.id) && isRevealed(state, 'upgrade', u.id) && meetsRequirements(state, u) &&
@@ -2085,6 +2750,7 @@
       case 'machine': return `Own ${slot.target} more ${name}${slot.target === 1 ? '' : 's'}`;
       case 'earnings': return `Earn another ${formatMoney(slot.target)} this run`;
       case 'priority': return 'Catch a priority request';
+      case 'customer': return 'Complete a customer job';
       case 'jobs': return `Run ${slot.target} jobs by hand`;
       case 'upgrade': return `Buy ${UPGRADE_BY_ID[slot.upgrade].name}`;
       case 'incident': return 'Accept an incident offer';
@@ -2456,13 +3122,15 @@
       saved.extraLocation = extraLocation ?? null;
     }
     saved.sites = runSites(state);
+    // The experiment leaves no trace in a save while it is off.
+    if (!saved.customers?.enabled) delete saved.customers;
     return JSON.stringify(saved);
   }
 
   const nonNegative = (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : 0);
   const count = (v) => Math.floor(nonNegative(v));
   const integerCounters = new Set(['overtimeBoosts', 'fires', 'alarmsSurvived', 'bestFireRebuild', 'goalsClaimed', 'machinesBought', 'coolersBought', 'incidentsAccepted', 'incidentsDeclined',
-    'heatWavesSurvived', 'bonusesCaught', 'bonusesMissed', 'jackpotsCaught', 'bestTapBurst', 'sysadminPurchases', 'contractsCompleted']);
+    'heatWavesSurvived', 'bonusesCaught', 'bonusesMissed', 'jackpotsCaught', 'bestTapBurst', 'sysadminPurchases']);
 
   function restoreIncident(raw, pending, state) {
     if (!raw || typeof raw.id !== 'string' || !Object.hasOwn(EVENT_BY_ID, raw.id)) return null;
@@ -2555,8 +3223,6 @@
     if (Array.isArray(raw.achievements)) {
       s.achievements = [...new Set(raw.achievements.filter(id => ACHIEVEMENT_IDS.has(id)))];
     }
-    const contract = restoreContract(raw.contract);
-    if (contract) s.contract = contract;
     const machines = raw.machines && typeof raw.machines === 'object' ? raw.machines : {};
     const coolers = raw.coolers && typeof raw.coolers === 'object' ? raw.coolers : {};
     for (const m of MACHINES) s.machines[m.id] = count(machines[m.id]);
@@ -2706,9 +3372,11 @@
     // existing counters stay untouched until a real tick or slider input observes it.
     s.power = hasPowerHistory(s) && !s.perkChoicePending ? normalizedPower(raw.power, stats(s).powerMax) : POWER.normal;
     s.counters.longestMaxPowerSeconds = hasPowerHistory(s) ? Math.min(POWER.achievementSeconds, s.counters.longestMaxPowerSeconds) : 0;
+    restoreCustomers(s, raw.customers); // before goals: a customer goal reads its counters
     restoreGoals(s, raw.goals, now);
     completeChallenge(s);
     restoreDecor(s, raw.decor);
+    fitGoalsToRewards(s);
     liveSession(s).fireGraceSeconds = FIRE.graceSeconds;
     return s;
   }
@@ -2895,15 +3563,56 @@
       seenBefore: s => s.clicks || machineCount(s) || s.lifetime || s.runs },
   ];
 
+  // How to get a throttled room back to full speed, cheapest first:
+  //   power    the most productive Power step, when lowering Power raises income (free and instant);
+  //   cooling  the cooling that restores full speed at the current Power, whether it is
+  //            affordable, and how long current income takes to cover it;
+  //   danger   true while the room is in fire risk;
+  //   action   the one fix to offer first: 'power' in fire risk, or when Power wins back at
+  //            least half the lost income; otherwise 'cooling'. A mild overheat is better
+  //            fixed by a fan than by running every machine slower.
+  const POWER_FIX_SHARE = 0.5;
+  function heatRecovery(state, st = stats(state)) {
+    const loss = st.rawIncome - st.income;
+    const step = { id: 'heat', loss, throttle: st.throttle,
+      danger: !st.fireImmune && st.load >= FIRE.dangerLoad, power: null, cooling: null, action: 'cooling' };
+    const ideal = bestPower(state, st);
+    if (ideal < st.power) {
+      const at = rateAtPower(state, ideal);
+      if (at.income > st.income + 1e-9) {
+        step.power = { value: ideal, income: at.income, gain: at.income - st.income, load: at.load, throttle: at.throttle };
+      }
+    }
+    const plan = coolingToFullSpeed(state, st);
+    if (plan) {
+      step.cooling = { cost: plan.cost, coolers: plan.coolers, affordable: state.money >= plan.cost,
+        seconds: secondsToAfford(plan.cost, state.money, st.income) };
+    }
+    if (step.power && (step.danger || step.power.gain >= POWER_FIX_SHARE * loss)) step.action = 'power';
+    return step;
+  }
+
+  // After Power was lowered to recover from heat, and cooling has since caught up: the step
+  // back toward 100% that the room can now run at full speed. Settings above 100% stay the
+  // player's own call (the heat panel's best marker shows them), so this never nags at 100%.
+  function powerRestore(state, st = stats(state)) {
+    if (st.throttle < 1 || !(st.power < POWER.normal) || state.perkChoicePending) return null;
+    const value = Math.min(bestPower(state, st), POWER.normal);
+    if (!(value > st.power)) return null;
+    const at = rateAtPower(state, value);
+    if (!(at.income > st.income + 1e-9)) return null;
+    return { id: 'power-up', value, from: st.power, income: at.income, gain: at.income - st.income };
+  }
+
   // The goal strip's "Next step" line: the one action most worth taking now, or null to
   // leave only the long-term objective. It reads the same live production as the heat
   // panel (`st`), so heat guidance follows real throttling rather than the heat percentage:
   // some sites run at full speed above 100% (see freeLoad). Purchase advice is for a first
   // run only; later runs, starter perks and imported saves past these steps get none.
   function nextStep(state, st = stats(state)) {
-    if (st.throttle < 1 && st.rawIncome > st.income) {
-      return { id: 'heat', loss: st.rawIncome - st.income, throttle: st.throttle };
-    }
+    if (st.throttle < 1 && st.rawIncome > st.income) return heatRecovery(state, st);
+    const restore = powerRestore(state, st);
+    if (restore) return restore;
     if (state.runs > 0) return null;
     if (!state.counters.machinesBought && machineCount(state) === 0) {
       const price = cost(state, 'machine', 'laptop');
@@ -3040,18 +3749,19 @@
     POWER, signatureUI, powerUnlocked, setPower, powerSweetSpot, bestPower,
     DECOR_SLOTS, DECORATIONS, decorPicker, equipDecor, refreshDecor, markDecorSeen, takeDecorNotice,
     NEWS, HEADLINES, pickHeadline, TIPS, TIP_VISIBLE_MS, pendingTips, legacyTipFlags, nextStep,
-    CONFIG, MILESTONES, MACHINES, COOLERS, UPGRADES, STAFF, LOCATIONS, EVENTS, SAVE_VERSION, BONUS,
-    CONTRACTS, CONTRACT_RULES, contractOffers, contractStatus, signContract, endContract, PRESTIGE, PERK_TIERS, REPEAT_PERKS, nextPerkTier, repeatPerkCounts, ACHIEVEMENTS,
+    CONFIG, MILESTONES, MACHINES, COOLERS, UPGRADES, STAFF, LOCATIONS, EVENTS, SAVE_VERSION, BONUS, PRESTIGE, PERK_TIERS, REPEAT_PERKS, nextPerkTier, repeatPerkCounts, ACHIEVEMENTS,
     lookup, newState, milestoneMult, nextMilestone, modifiers, stats: readStats,
     price, cost, ownedCount, requirementBlocker, meetsRequirements, purchaseStatus, requirementText,
     isRevealed, revealPoint, nextReveal, canBuy, buy,
-    bulkCost, maxAffordable, buyMany, cheapestCoolerFor, runSysadmin, bestBuy, purchaseQuote, buyRecommendation, secondsToAfford,
+    bulkCost, maxAffordable, buyMany, cheapestCoolerFor, runSysadmin, bestBuy, purchaseQuote, buyRecommendation, buyPlan, purchaseImpact, coolingToFullSpeed, maxAffordableBundle, heatRecovery, secondsToAfford,
     click, tappingBoost, advance, catchUp, nextBonusGap, markBonusAppeared, rollBonusReward, claimBonus, missBonus, newAchievements,
     machineCount, activeOutcome, startEvent, respondToEvent, tickEvents, clearIncidents,
     STAGES, RELOCATION, currentStage, nextStage, runSites, hasSite, moveProgress, canMove, moveDestinations, franchiseChoices, moveTo, starsForEarnings, pendingStars, nextStarAt, canSell, sellStartup, earn,
     reputationMultiplier, runReputationMultiplier, nextPerkOffer, pickPerk, runSummary, runStartCash, goalStrip,
     GOALS, GOAL_TEMPLATES, ensureGoals, goalList, claimGoal, swapGoal,
     serialize, deserialize,
+    CUSTOMERS, CONTRACTS, contractRate, contractFix, contractsPausedBy, setCustomersEnabled, customerQuote, acceptCustomer, declineCustomer, cancelCustomerJob,
+    customerJobStatus, customerOrders, setCustomerOrder, tickCustomers, takeCustomerNotices, contractPool,
     formatMoney, formatExactMoney, formatShortMoney, NOTATIONS, setNotation, getNotation,
     formatRate, formatNumber, formatDuration, formatPayback, formatAffordable,
   };

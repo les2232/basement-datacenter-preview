@@ -39,6 +39,7 @@
   const WELCOME_ADVICE_MS = 1000;
   const SHOP_TAP_WINDOW_MS = 10000;
   const ROOM_DROP_LIMIT = 2;       // share the entrance-animation limit across the entire purchase
+  const CUSTOMER_TAP_GRACE_MS = 700; // a tap this soon after a room tap runs a job, not the Customers panel
   const STAFF_RECEIPT_MS = 1800;
   const STAFF_RECEIPT_FADE_MS = 240;
   const MANAGER_DISPLAY_MS = 1000;
@@ -104,8 +105,6 @@
       text: "Your parents finally gave you the basement. You have one outlet and one idea: rent out computer time." },
     { id: 'firstLaptop', when: (s) => s.machines.laptop >= 1,
       text: "The laptop whirs to life. Somewhere, a stranger's spreadsheet is being calculated. You get paid every second." },
-    { id: 'firstClient', when: s => s.counters.machinesBought >= E.CONTRACT_RULES.unlockMachinesBought, cls: 'good',
-      text: 'Your phone buzzes. A bakery chain wants web hosting. Open Goals to pick your first client contract.' },
     { id: 'firstHot', when: (s, st) => st.throttle < 1, cls: 'warn',
       text: "It's getting hot down here! When heat goes over your cooling, every machine slows down. A Box Fan will help." },
     { id: 'firstFan', when: (s) => s.coolers.fan >= 1,
@@ -528,6 +527,18 @@
         // scrolls away. Keep its live advice current until the whole row leaves.
         cardByRow.set(row, card);
         adviceObserver?.observe(row);
+        if (kind === 'machine' || kind === 'upgrade') {
+          // What the purchase alone does to heat, in the collapsed advice line.
+          card.heatNote = make('span', 'card-heat');
+          card.heatNote.hidden = true;
+          advice.append(card.heatNote);
+          // A second way to buy: the same item with the cooling its payback assumes, all at once.
+          card.bundle = make('button', 'card-bundle');
+          card.bundle.type = 'button';
+          card.bundle.hidden = true;
+          card.bundle.addEventListener('click', () => onBuyBundle(card));
+          row.append(card.bundle);
+        }
         if (kind === 'machine') {
           // Shown in the row only when the selected quantity would reach a milestone.
           card.milestoneHit = make('span', 'card-milestone-hit');
@@ -557,7 +568,7 @@
   function renderCardDetails(card, st) {
     if (!card.detail.open) return;
     const outputNote = card.kind === 'machine'
-      ? 'Heat can reduce this output. Buy any recommended cooling separately.' : '';
+      ? 'Heat can reduce this output. Buy with cooling adds the cooling it needs in the same purchase.' : '';
     setText(card.detailText, [card.def.blurb || card.def.desc, describe(card, st),
       outputNote, exactPriceText(card)].filter(Boolean).join(' '));
   }
@@ -635,13 +646,121 @@
     if (!settleBeforePurchaseOrMove()) return;
     const { count } = quoteFor(card);
     if (!count) return;
+    // A purchase that would push the room into fire risk explains itself first.
+    const impact = card.heatNote ? E.purchaseImpact(state, card.kind, card.def.id, count) : null;
+    if (impact?.danger) {
+      showHeatWarning(card, impact);
+      return;
+    }
+    buyPlain(card, count);
+  }
+
+  function buyPlain(card, count) {
     const result = E.buyMany(state, card.kind, card.def.id, count);
-    if (!result.ok) return;
+    if (!result.ok) return null;
     purchaseLog(card, result);
     feel.spend(card.el, result.cost, card.kind === 'upgrade');
     feel.purchase(result.count);
     render();
     save();
+    return result;
+  }
+
+  // "3 Window ACs and 1 Box Fan" from [{ id, count }].
+  function coolerList(coolers) {
+    const parts = coolers.map(({ id, count }) => `${count} ${E.lookup('cooler', id).name}${count === 1 ? '' : 's'}`);
+    return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0] || '';
+  }
+  const coolersIn = steps => {
+    const counts = new Map();
+    for (const step of steps) if (step.kind === 'cooler') counts.set(step.id, (counts.get(step.id) || 0) + 1);
+    return [...counts].map(([id, count]) => ({ id, count }));
+  };
+  const itemName = (card, count) => count === 1 || card.kind === 'upgrade' ? card.def.name : `${count} ${card.def.name}s`;
+
+  // Buy with cooling: the exact total on the button, all or nothing. If anything changed
+  // since it was shown (a Sysadmin purchase, a price), nothing is bought and the button updates.
+  function onBuyBundle(card) {
+    if (card.kind !== activeShopTab || card.row.hidden || modalOpen() || suspended || document.hidden) return;
+    const shown = card.bundleQuote;
+    if (!shown || state.money < shown.cost) return;
+    if (!settleBeforePurchaseOrMove()) return;
+    buyBundle(card, shown, card.bundle);
+  }
+
+  function buyBundle(card, shown, origin) {
+    const result = E.buyPlan(state, card.kind, card.def.id, shown.count, shown.cost);
+    if (!result.ok) {
+      if (result.reason === 'changed') log(`${card.def.name} with cooling now costs ${exactMoney(result.quote.cost)}. Nothing was bought.`);
+      lastAdviceAt = -Infinity;
+      updateShopAdvice();
+      return null;
+    }
+    delete state.flags[card.newFlag];
+    const verb = card.kind === 'upgrade' ? 'Installed' : 'Bought';
+    log(`${verb} ${itemName(card, shown.count)} with ${coolerList(coolersIn(shown.steps))} for ${exactMoney(result.cost)}.`, 'good');
+    feel.spend(origin, result.cost, card.kind === 'upgrade');
+    feel.purchase(result.purchases.reduce((n, p) => n + p.count, 0));
+    render();
+    save();
+    return result;
+  }
+
+  // Before a purchase that would cross the fire line: what it does to heat and income, what
+  // full-speed cooling costs, and what Power fixes it for free. The safest affordable choice
+  // has focus; buying anyway stays possible.
+  function showHeatWarning(card, impact) {
+    const pct = value => Math.round(value * 100) + '%';
+    const { before, after, bundle, cooling, power, count } = impact;
+    const name = itemName(card, count);
+    const body = [
+      para(`${name} would push heat from ${pct(before.load)} to ${pct(after.load)}. Above ${pct(E.FIRE.dangerLoad)} a fire can start, and a fire destroys this room's machines and coolers.`),
+      para(`Income: ${rate(before.income)} now, ${rate(after.income)} after, with machines at ${Math.floor(after.throttle * 100)}% speed.`, 'heat-warning-line'),
+    ];
+    if (cooling && bundle) {
+      body.push(para(`Full speed needs ${coolerList(cooling.coolers)} (${money(cooling.cost, 'ceil')}): ${money(bundle.cost, 'ceil')} in total.`, 'heat-warning-line'));
+    }
+    if (power) {
+      body.push(para(`Or lower Power to ${pct(power.value)}: heat ${pct(power.load)}, ${rate(power.income)}. Raise it again once you add cooling.`, 'heat-warning-line'));
+    }
+    const affordable = bundle && state.money >= bundle.cost;
+    const ready = () => !suspended && !document.hidden && settleBeforePurchaseOrMove();
+    // The plain price shown on these buttons is the price charged. If it changed while the
+    // dialog was open (another purchase, the Sysadmin), nothing is bought.
+    const price = money(impact.itemCost, 'ceil');
+    const buyShown = () => {
+      if (E.bulkCost(state, card.kind, card.def.id, count) !== impact.itemCost) {
+        log(`${card.def.name}'s price changed while you decided. Nothing was bought.`);
+        render();
+        return null;
+      }
+      return buyPlain(card, count);
+    };
+    const actions = [];
+    if (bundle) {
+      actions.push({ id: 'heat-buy-cooling', label: affordable ? `Buy with cooling · ${money(bundle.cost, 'ceil')}` :
+        `With cooling: ${money(bundle.cost, 'ceil')} (need ${money(bundle.cost - state.money, 'ceil')} more)`,
+      style: affordable ? 'primary' : '', disabled: !affordable, beforeClose() {
+        if (!ready()) return false;
+        buyBundle(card, bundle, card.el);
+        return true;
+      } });
+    }
+    if (power) {
+      actions.push({ id: 'heat-buy-power', label: `Buy (${price}) and set Power to ${pct(power.value)}`,
+        style: affordable ? '' : 'primary', beforeClose() {
+          if (!ready()) return false;
+          if (buyShown()) applyPower(E.bestPower(state));
+          return true;
+        } });
+    }
+    actions.push({ id: 'heat-buy-anyway', label: `Buy anyway · ${price}`, style: 'danger', beforeClose() {
+      if (!ready()) return false;
+      buyShown();
+      return true;
+    } });
+    actions.push({ label: 'Cancel' });
+    openModal('Fire risk ahead', body, actions);
   }
 
   function purchaseLog(card, result) {
@@ -983,7 +1102,7 @@
   function bestBuyLabel(best) {
     const label = quantity !== '1' && (best.kind === 'machine' || best.kind === 'cooler') ? 'Best buy for one' : 'Best buy';
     const cooling = new Map();
-    if (best.kind === 'machine') {
+    if (best.kind === 'machine' || best.kind === 'upgrade') {
       for (const step of best.steps) {
         if (step.kind === 'cooler') cooling.set(step.id, (cooling.get(step.id) || 0) + 1);
       }
@@ -992,9 +1111,26 @@
     return additions.length ? `${label} (${additions.join(', ')} for heat)` : label;
   }
 
+  // Experimental customers: name the jobs a recommended purchase would pause.
+  // { short, detail }: the jobs named, then why (for the welcome screen and the badge's title).
+  function pauseWarning(plan) {
+    const paused = plan ? E.contractsPausedBy(state, plan.steps) : [];
+    if (!paused.length) return null;
+    const why = gap => gap.kind === 'heat' ? `heat ${Math.round(gap.now * 100)}%, limit ${Math.round(gap.limit * 100)}%`
+      : gap.kind === 'power' ? `Power below ${Math.round(gap.limit * 100)}%` : 'a requirement';
+    return { short: 'pauses ' + paused.map(p => p.def.name).join(' and '),
+      detail: 'Would pause ' + paused.map(p => `${p.def.name} (${why(p.shortfalls[0])})`).join(' and ') };
+  }
+
   function showBestPurchase(card) {
     const best = card.kind === bestPurchase?.kind && card.def.id === bestPurchase.id;
-    if (best) setText(card.best.lastElementChild, bestBuyLabel(bestPurchase));
+    if (best) {
+      const warning = pauseWarning(bestPurchase);
+      setText(card.best.lastElementChild, bestBuyLabel(bestPurchase) + (warning ? ' · ' + warning.short : ''));
+      card.best.classList.toggle('pauses-job', !!warning);
+      if (warning) card.best.title = warning.detail;
+      else card.best.removeAttribute('title');
+    }
     setHidden(card.best, !best);
     card.el.classList.toggle('is-best', best);
   }
@@ -1027,7 +1163,9 @@
       // that a tap on the card does not buy. Its qualifiers stay with the estimate.
       let payback = E.formatPayback(quote?.paybackSeconds);
       if (payback && selectedCount === 0) payback += ' for one';
-      if (payback && card.kind === 'machine' && quote.steps.length > count) payback += ' with cooling';
+      if (payback && card.heatNote && quote.steps.length > count) payback += ' with cooling';
+      // A cooling upgrade at full speed earns nothing directly but replaces coolers.
+      if (!payback && quote && quote.coolingValue > quote.cost) payback = `Saves ${money(quote.coolingValue)} of cooling`;
       // Only a cash shortage gets a wait estimate. A locked item explains its requirement.
       let eta = card.displayedStatus === 'short' ? E.formatAffordable(quote?.affordableSeconds) : '';
       if (eta === 'Affordable now') eta = '';
@@ -1036,7 +1174,39 @@
       setText(card.eta, eta);
       setHidden(card.payback, !payback);
       setHidden(card.eta, !eta);
+      if (card.heatNote) renderHeatAdvice(card, count, tapsPerSecond);
     }
+  }
+
+  // The purchase alone: its heat when it would slow machines, flagged when it risks a fire.
+  // Buy with cooling: the same purchase with the cooling it needs, and its complete total.
+  function renderHeatAdvice(card, count, tapsPerSecond) {
+    const locked = card.displayedStatus === 'locked';
+    const impact = locked ? null : E.purchaseImpact(state, card.kind, card.def.id, count);
+    const note = impact?.danger ? `Heat ${Math.round(impact.after.load * 100)}% alone: fire risk` :
+      impact?.slows && impact.after.throttle < 0.95 ? `Heat ${Math.round(impact.after.load * 100)}% alone` : '';
+    setText(card.heatNote, note);
+    setHidden(card.heatNote, !note);
+    card.heatNote.classList.toggle('danger', !!impact?.danger);
+
+    let bundle = null;
+    if (!locked) {
+      const n = card.kind === 'machine' && quantity === 'max' ? Math.max(1, E.maxAffordableBundle(state, card.def.id)) : count;
+      bundle = E.purchaseQuote(state, card.kind, card.def.id, n, tapsPerSecond);
+      if (bundle && bundle.steps.length <= n) bundle = null;
+    }
+    card.bundleQuote = bundle;
+    setHidden(card.bundle, !bundle);
+    if (!bundle) return;
+    const short = state.money < bundle.cost;
+    const quantityLabel = bundle.count > 1 ? `×${bundle.count} ` : '';
+    setText(card.bundle, `With cooling ${quantityLabel}· ${money(bundle.cost, 'ceil')}`);
+    card.bundle.setAttribute('aria-disabled', String(short));
+    card.bundle.classList.toggle('short', short);
+    const what = `${itemName(card, bundle.count)} with ${coolerList(coolersIn(bundle.steps))}`;
+    const label = short ? `${what}: ${exactMoney(bundle.cost, 'ceil')} in total, need ${exactMoney(bundle.cost - state.money, 'ceil')} more`
+      : `Buy ${what} for ${exactMoney(bundle.cost, 'ceil')} in total`;
+    if (card.bundle.getAttribute('aria-label') !== label) card.bundle.setAttribute('aria-label', label);
   }
 
   const managerBudget = $('manager-budget');
@@ -1071,6 +1241,8 @@
   }
   const roomStageThresholds = [5, 20, 50];
   const dollhouse = RoomScene.mount(el.roomInventory);
+  // Set once the customer desk exists: what the room shows of walk-in customers (null when off).
+  let roomCustomerView = () => null;
   let roomIncome, roomPower, fanPeriodMs;
   function renderRoom(st) {
     const heat = st.throttle < 1 ? 'hot' : st.load >= .88 * st.freeLoad ? 'warm' : 'cool';
@@ -1092,7 +1264,7 @@
     const stage = roomStageThresholds.filter(count => fleet >= count).length;
     if (el.room.dataset.stage !== String(stage)) el.room.dataset.stage = String(stage);
     const animate = (animateStartingRoom || !!roomKey) && !feel.reduced();
-    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0);
+    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st));
     roomKey = state.location;
     animateStartingRoom = false;
   }
@@ -1163,6 +1335,20 @@
   });
   el.powerSlider.addEventListener('change', save);
 
+  // Guidance actions (Next step, the overheating warning) set Power the same way the slider
+  // does: elapsed time is paid at the old setting first. Returns the applied value or null.
+  function applyPower(value) {
+    if (!settleBeforePurchaseOrMove()) return null;
+    const old = state.power;
+    const power = E.setPower(state, value);
+    el.powerSlider.value = power;
+    if (old !== power) feel.powerTick();
+    powerChanged = true;
+    render();
+    save();
+    return power;
+  }
+
   function renderTapBoost(income) {
     if (!el.tapBoost || !E.tappingBoost) return;
     const boostPercent = Math.round(E.tappingBoost(recentTaps, performance.now(), income) * 100);
@@ -1173,13 +1359,15 @@
   const incomeLine = el.income.parentElement;
   let incomeInView = true, paintedIncome, paintedStaffIncome;
   function paintIncome(st) {
-    if (paintedIncome !== st.income) {
-      paintedIncome = st.income;
-      setText(el.income, rate(st.income));
+    if (paintedIncome !== st.spotIncome) {
+      paintedIncome = st.spotIncome;
+      setText(el.income, rate(st.spotIncome));
     }
-    if (paintedStaffIncome !== st.staffIncome) {
-      paintedStaffIncome = st.staffIncome;
-      setText(el.incomeSource, st.staffIncome ? `including ${rate(st.staffIncome)} from staff` : 'from machines');
+    const source = st.customerIncome > 0 ? `plus ${rate(st.customerIncome)} on customer jobs`
+      : st.staffIncome ? `including ${rate(st.staffIncome)} from staff` : 'from machines';
+    if (paintedStaffIncome !== source) {
+      paintedStaffIncome = source;
+      setText(el.incomeSource, source);
     }
   }
   if (typeof IntersectionObserver === 'function') {
@@ -1215,17 +1403,17 @@
     const signature = E.signatureUI(state, st);
     lastStats = st;
     el.heatFill.classList.toggle('automated-heat', !!managerBurst());
-    feel.updateMoney(state.money, st.income);
+    feel.updateMoney(state.money, st.spotIncome);
     if (incomeInView || !automatic) paintIncome(st);
-    if (previous?.clickValue !== st.clickValue) setText(el.jobValue, '+' + money(st.clickValue));
-    if (el.tapEquivalent && (previous?.income !== st.income || previous?.clickValue !== st.clickValue)) {
-      if (st.income > 0) {
-        const seconds = st.clickValue / st.income;
+    if (previous?.spotClickValue !== st.spotClickValue) setText(el.jobValue, '+' + money(st.spotClickValue));
+    if (el.tapEquivalent && (previous?.spotIncome !== st.spotIncome || previous?.spotClickValue !== st.spotClickValue)) {
+      if (st.spotIncome > 0) {
+        const seconds = st.spotClickValue / st.spotIncome;
         setText(el.tapEquivalent, `Each tap ≈ ${Number(seconds.toFixed(2))}s of income`);
       } else setText(el.tapEquivalent, '');
       setHidden(el.tapEquivalent, st.income <= 0);
     }
-    renderTapBoost(st.income);
+    renderTapBoost(st.spotIncome);
     if (el.tapMultiplier.hidden === signature.doubleTaps) {
       setHidden(el.tapMultiplier, !signature.doubleTaps);
       el.jobBtn.setAttribute('aria-describedby', signature.doubleTaps ? 'tap-equivalent tap-multiplier' : 'tap-equivalent');
@@ -1239,7 +1427,10 @@
       setHidden(el.throttle, st.throttle >= 1);
       setHidden(el.reserve, st.throttle < 1);
       if (st.throttle < 1) {
-        setText(el.throttle, `${Math.floor(st.throttle * 100)}% speed · −${rate(st.rawIncome - st.income)} · Buy cooling.`);
+        // Name both fixes when lowering Power is the better first move.
+        const recovery = E.heatRecovery(state, st);
+        const fix = recovery.action === 'power' ? `Power ${Math.round(recovery.power.value * 100)}% or add cooling.` : 'Buy cooling.';
+        setText(el.throttle, `${Math.floor(st.throttle * 100)}% speed · −${rate(st.rawIncome - st.income)} · ${fix}`);
       }
     }
     if (previous?.freeLoad !== st.freeLoad) {
@@ -1443,7 +1634,6 @@
     if (moveReady && !previousMoveReady) feel.move(firstMove ? 'Move-out unlocked!' : 'A new site is available!');
     previousMoveReady = moveReady;
     renderNextStep();
-    renderContracts();
   }
 
   // One compact "Next step" line under the long-term objective. economy.js picks the step;
@@ -1454,8 +1644,13 @@
   const NEXT_STEP_TIPS = { heat: 'heat', sibling: 'staff' }; // transient tips this line replaces
   let nextStep = null, nextStepKey, nextStepFor = null;
 
+  const powerText = value => Math.round(value * 100) + '%';
   function nextStepCopy(step) {
-    if (step.id === 'heat') return { text: `Heat is costing ${rate(step.loss)}.`, action: 'Open Cooling' };
+    if (step.id === 'heat') return heatStepCopy(step);
+    if (step.id === 'power-up') {
+      return { text: `Cooling caught up: Power ${powerText(step.value)} earns ${rate(step.gain)} more.`,
+        action: `Set Power to ${powerText(step.value)}` };
+    }
     if (step.id === 'sibling') {
       return { text: `Hire Little Sibling (${money(step.price)}) to run jobs automatically.`, action: 'View Staff' };
     }
@@ -1463,9 +1658,26 @@
     return step.ready ? { text: offer, action: 'View laptop' } : { text: `${offer} Earn ${money(step.shortfall)} more by running jobs.`, action: '' };
   }
 
+  // Heat: the free Power fix when it wins back most of the loss (or in fire risk), otherwise
+  // what full-speed cooling costs and, when it is out of reach, how long income takes to cover it.
+  function heatStepCopy(step) {
+    const loss = `Heat is costing ${rate(step.loss)}.`;
+    if (step.action === 'power') {
+      const setting = powerText(step.power.value);
+      const text = step.danger ? `Fire risk! Power ${setting} cools the room for free.`
+        : `${loss} Power ${setting} wins back ${rate(step.power.gain)}.`;
+      return { text, action: `Set Power to ${setting}` };
+    }
+    const cooling = step.cooling;
+    if (!cooling) return { text: loss, action: 'Open Cooling' };
+    const wait = cooling.affordable || cooling.seconds == null ? '' : ` (${E.formatDuration(Math.ceil(cooling.seconds))} of income)`;
+    return { text: `${loss} Cooling: ${money(cooling.cost, 'ceil')}${wait}.`, action: 'Open Cooling' };
+  }
+
   function renderNextStep() {
     const step = guidance.tipsEnabled() ? E.nextStep(state, E.stats(state)) : null;
-    const key = !step ? '' : step.id === 'laptop' ? 'laptop:' + (step.ready ? 'ready' : 'short') : step.id;
+    const key = !step ? '' : step.id === 'laptop' ? 'laptop:' + (step.ready ? 'ready' : 'short') :
+      step.id === 'heat' ? 'heat:' + step.action : step.id;
     // A new page, an imported save or a Tips change is not news; only changes during play are announced.
     const quiet = nextStepFor !== state || nextStepKey === undefined;
     nextStep = step;
@@ -1478,7 +1690,7 @@
       setHidden(nextStepUI.action, !copy.action);
     }
     if (key !== nextStepKey && !quiet) {
-      const recovered = nextStepKey === 'heat' ? 'Full speed again.' : '';
+      const recovered = nextStepKey?.startsWith('heat:') && !key.startsWith('heat:') ? 'Full speed again.' : '';
       const news = step ? 'Next step: ' + nextStepCopy(step).text : '';
       nextStepUI.announce.textContent = [recovered, news].filter(Boolean).join(' ');
     }
@@ -1515,234 +1727,13 @@
   }
 
   nextStepUI.action.addEventListener('click', () => {
-    if (nextStep?.id === 'heat') revealShopRow('cooler');
+    // Power is free and reversible, so the line sets it directly; purchases still happen on their row.
+    if (nextStep?.id === 'heat' && nextStep.action === 'power') applyPower(nextStep.power.value);
+    else if (nextStep?.id === 'power-up') applyPower(nextStep.value);
+    else if (nextStep?.id === 'heat') revealShopRow('cooler');
     else if (nextStep?.id === 'laptop') revealShopRow('machine', 'laptop');
     else if (nextStep?.id === 'sibling') revealShopRow('staff', 'sibling');
   });
-
-  // ---------------------------------------------------------------------------
-  // Client contracts. economy.js owns the terms, progress and rewards; this shows the board in
-  // the Goals sheet and one status line under the goal, and signs or ends contracts.
-  // ---------------------------------------------------------------------------
-  const contractUI = {
-    line: $('contract-line'), lineText: $('contract-line-text'), lineAction: $('contract-line-action'),
-    announce: $('contract-announcement'), lock: $('contracts-lock'), intro: $('contracts-intro'),
-    active: $('contract-active'), offers: $('contract-offers'), locked: $('contracts-locked'),
-    receipt: $('contracts-receipt'), dot: $('contracts-dot'), end: $('contract-end'),
-    track: $('contract-track'), fill: $('contract-fill'), heading: $('contracts-heading'),
-  };
-  const contractOfferRows = new Map();
-  let contractKey, contractFor = null, contractEndArmedUntil = 0;
-  const contractMinutes = seconds => (seconds % 60 === 0 ? `${seconds / 60} min` : E.formatDuration(seconds));
-  const contractClock = seconds => {
-    const whole = Math.max(0, Math.ceil(seconds));
-    return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`;
-  };
-  const contractDef = id => E.CONTRACTS.find(def => def.id === id);
-  const wholePercent = fraction => `${Math.round(fraction * 100)}%`;
-
-  function contractTermsText(def, terms) {
-    const time = contractMinutes(terms.durationSeconds);
-    if (def.requirement === 'income') return `Keep machine income at ${rate(terms.target)} or more for ${time}.`;
-    if (def.requirement === 'capacity') return `Build machine income up to ${rate(terms.target)}, then hold it for ${time}.`;
-    if (def.requirement === 'headroom') return `Keep heat at ${wholePercent(def.maxLoad)} of cooling or less for ${time}.`;
-    return `Run Power at ${wholePercent(def.minPower)} or more, at full speed, for ${time}.`;
-  }
-
-  // Why the contract isn't counting, in a few words for the strip and in full for the board.
-  function contractHold(status) {
-    const def = status.def;
-    if (def.requirement === 'capacity' && status.value < status.need) {
-      return { state: 'building', short: 'building capacity',
-        long: `Building capacity · ${rate(status.value)} of ${rate(status.need)} machine income` };
-    }
-    if (def.requirement === 'income' || def.requirement === 'capacity') {
-      return { state: 'paused', short: 'paused, income too low',
-        long: `Paused · machine income ${rate(status.value)}, needs ${rate(status.need)}` };
-    }
-    if (def.requirement === 'headroom') {
-      return { state: 'paused', short: 'paused, heat too high',
-        long: `Paused · heat ${wholePercent(status.value)} of cooling, needs ${wholePercent(status.need)} or less` };
-    }
-    if (status.value < status.need - 1e-9) {
-      return { state: 'paused', short: `paused, Power below ${wholePercent(status.need)}`,
-        long: `Paused · Power ${wholePercent(status.value)}, needs ${wholePercent(status.need)} or more` };
-    }
-    return { state: 'paused', short: 'paused, machines slowed by heat',
-      long: 'Paused · machines are slowed by heat. Add cooling to resume.' };
-  }
-
-  function announceContract(text) {
-    contractUI.announce.textContent = text;
-  }
-
-  function contractSeenKey(offers) {
-    return offers.filter(offer => offer.available).map(offer => offer.id).join(',');
-  }
-
-  function markContractsSeen() {
-    const key = contractSeenKey(E.contractOffers(state, lastStats ?? E.stats(state)));
-    if (key && state.flags.contractsSeen !== key) {
-      state.flags.contractsSeen = key;
-      renderContracts();
-    }
-  }
-
-  function buildOfferRow(def) {
-    const item = make('li', 'contract-card');
-    const top = make('div', 'contract-top');
-    const icon = make('span', 'contract-icon');
-    icon.setAttribute('aria-hidden', 'true');
-    UIIcons.paint(icon, def.icon);
-    const names = make('div', 'contract-names');
-    names.append(make('strong', null, def.name), make('span', 'contract-client', def.client));
-    const reward = make('span', 'contract-reward');
-    const amount = make('strong');
-    reward.append(amount, make('small', null, `${def.rewardSeconds}s of income`));
-    top.append(icon, names, reward);
-    const terms = make('p', 'contract-terms');
-    const button = make('button', 'contract-sign');
-    button.type = 'button';
-    button.addEventListener('click', () => signContractFromBoard(def.id));
-    item.append(top, make('p', 'contract-pitch', def.pitch), terms, make('p', 'contract-tradeoff', def.tradeoff), button);
-    return { item, reward: amount, terms, button };
-  }
-
-  function renderContracts() {
-    const st = lastStats ?? E.stats(state);
-    const offers = E.contractOffers(state, st);
-    const status = E.contractStatus(state, st);
-    const locked = offers.every(offer => offer.lock === 'machines') && !status;
-    const available = offers.filter(offer => offer.available);
-    const seenKey = contractSeenKey(offers);
-    const newOffers = !status && available.length > 0 && state.flags.contractsSeen !== seenKey;
-    setHidden(contractUI.dot, !newOffers);
-
-    // The status line under the goal appears only while a contract is signed, so opening a
-    // panel never moves the room. New offers light the Goals tab's dot instead.
-    const hold = status && !status.met ? contractHold(status) : null;
-    setHidden(contractUI.line, !status);
-    if (status) {
-      const lineState = hold ? hold.state : 'running';
-      if (contractUI.line.dataset.state !== lineState) contractUI.line.dataset.state = lineState;
-      const pct = Math.floor(status.progress * 100);
-      setText(contractUI.lineText, `${status.def.name} · ${pct}% · ` +
-        (hold ? hold.short : `${contractClock(status.remainingSeconds)} left`));
-    }
-
-    // Announce changes in what the player should do, never each passing second.
-    const key = status ? `${status.id}:${hold ? hold.state : 'running'}` : '';
-    if (contractFor === state && contractKey !== undefined && key !== contractKey && status) {
-      announceContract(hold ? `${status.def.name}: ${hold.long}.` : `${status.def.name} is on track.`);
-    }
-    contractKey = key;
-    contractFor = state;
-
-    // The board.
-    setHidden(contractUI.lock, !locked);
-    if (locked) setText(contractUI.lock, offers[0].lockText);
-    setHidden(contractUI.intro, locked);
-    setHidden(contractUI.active, !status);
-    setHidden(contractUI.offers, locked || Boolean(status));
-    if (status) {
-      const card = contractUI.active;
-      if (card.dataset.id !== status.id) {
-        card.dataset.id = status.id;
-        UIIcons.paint($('contract-active-icon'), status.def.icon);
-        setText($('contract-active-name'), status.def.name);
-        setText($('contract-active-client'), status.def.client);
-        setText($('contract-active-tradeoff'), status.def.tradeoff);
-      }
-      if (card.dataset.state !== (hold ? hold.state : 'running')) card.dataset.state = hold ? hold.state : 'running';
-      setText($('contract-active-reward'), '+' + money(status.contract.reward));
-      setText($('contract-active-terms'), contractTermsText(status.def, status.contract));
-      setText($('contract-active-status'), hold ? hold.long : `On track · ${contractClock(status.remainingSeconds)} left`);
-      setFill(contractUI.fill, status.progress);
-      const pct = String(Math.floor(status.progress * 100));
-      if (contractUI.track.getAttribute('aria-valuenow') !== pct) contractUI.track.setAttribute('aria-valuenow', pct);
-      const armed = performance.now() < contractEndArmedUntil;
-      setText(contractUI.end, armed ? 'Tap again to end · progress is lost' : 'End contract');
-      if (contractUI.end.dataset.confirm !== String(armed)) contractUI.end.dataset.confirm = String(armed);
-    } else if (!locked) {
-      for (const [id, row] of contractOfferRows) {
-        if (available.some(offer => offer.id === id)) continue;
-        row.item.remove();
-        contractOfferRows.delete(id);
-      }
-      available.forEach((offer, index) => {
-        let row = contractOfferRows.get(offer.id);
-        if (!row) {
-          row = buildOfferRow(offer.def);
-          contractOfferRows.set(offer.id, row);
-          contractUI.offers.insertBefore(row.item, contractUI.offers.children[index] || null);
-        }
-        const reward = money(offer.reward);
-        setText(row.reward, '+' + reward);
-        setText(row.terms, contractTermsText(offer.def, offer));
-        setText(row.button, 'Sign · ' + reward);
-        const label = `Sign ${offer.def.name} for ${reward}`;
-        if (row.button.getAttribute('aria-label') !== label) row.button.setAttribute('aria-label', label);
-      });
-    }
-    const next = offers.find(offer => offer.lock && offer.lock !== 'machines');
-    setText(contractUI.locked, !locked && next ? `More clients: ${next.def.name}. ${next.lockText}` : '');
-  }
-
-  function signContractFromBoard(id) {
-    if (modalOpen() || !settleBeforePurchaseOrMove()) return;
-    const result = E.signContract(state, id);
-    if (!result.ok) { renderContracts(); return; }
-    const def = contractDef(id);
-    contractEndArmedUntil = 0;
-    log(`Signed ${def.name} with ${def.client}.`, 'good');
-    setText(contractUI.receipt, '');
-    announceContract(`Signed ${def.name}. ${contractTermsText(def, result.contract)}`);
-    contractKey = undefined; // The next render records the new state without announcing over this.
-
-    render();
-    save();
-    $('sheet-scroll').scrollTop = 0;
-    contractUI.active.focus({ preventScroll: true });
-  }
-
-  contractUI.end.addEventListener('click', () => {
-    if (!state.contract || modalOpen()) return;
-    const now = performance.now();
-    if (now >= contractEndArmedUntil) {
-      contractEndArmedUntil = now + 4000;
-      renderContracts();
-      return;
-    }
-    if (!settleBeforePurchaseOrMove()) return;
-    const result = E.endContract(state);
-    contractEndArmedUntil = 0;
-    if (!result.ok) return;
-    const def = contractDef(result.contract.id);
-    log(`Ended ${def.name} early. ${def.client} found someone else.`);
-    announceContract(`Ended ${def.name}. Choose another client when you're ready.`);
-    render();
-    save();
-    contractUI.heading.focus({ preventScroll: true });
-  });
-
-  contractUI.lineAction.addEventListener('click', () => {
-    window.GameShell?.open('goals');
-    $('sheet-scroll').scrollTop = 0;
-    markContractsSeen();
-  });
-  document.addEventListener('game-panel', event => {
-    if (event.detail === 'goals') markContractsSeen();
-  });
-
-  function contractComplete(notice) {
-    const def = contractDef(notice.id);
-    const amount = '+' + money(notice.reward);
-    log(`${def.name} for ${def.client} complete · ${amount}`, 'big');
-    setText(contractUI.receipt, `Last contract: ${def.name} paid ${money(notice.reward)}.`);
-    announceContract(`${def.name} complete. ${def.client} paid ${money(notice.reward)}.`);
-    const anchor = !contractUI.line.hidden ? contractUI.line : el.room;
-    feel.goalReward(centerOf(anchor), amount);
-  }
 
   const round1 = (n) => Math.round(n * 10) / 10;
 
@@ -1924,8 +1915,6 @@
     for (const notice of notices) {
       if (notice.type === 'fire' || notice.type.startsWith('fire-')) {
         handleFireNotice(notice);
-      } else if (notice.type === 'contract-complete') {
-        contractComplete(notice);
       } else if (notice.type === 'offer') {
         const def = incidentTypes.get(notice.event.id);
         log(def.title, def.id === 'heatwave' ? 'warn' : 'big');
@@ -1974,6 +1963,7 @@
       const b = make('button', 'btn' + (a.style ? ' ' + a.style : ''), a.label);
       b.type = 'button';
       if (a.id) b.id = a.id;
+      if (a.disabled) b.disabled = true;
       b.addEventListener('click', () => {
         if (a.beforeClose && !a.beforeClose()) return;
         el.modal.close();
@@ -2091,8 +2081,10 @@
     const price = exactMoney(plan.cost, 'ceil');
     const seconds = E.secondsToAfford(plan.cost, state.money, E.stats(state).income);
     const wait = seconds > 0 ? E.formatDuration(Math.ceil(seconds)) : '';
-    setText(away.copy, affordable ? `Best buy now: ${bundle} (${price})` :
-      `Saving up for ${bundle} (${price})` + (wait ? ` · affordable in ${wait}` : ' · run jobs to earn cash'));
+    const warning = pauseWarning(plan);
+    setText(away.copy, (affordable ? `Best buy now: ${bundle} (${price})` :
+      `Saving up for ${bundle} (${price})` + (wait ? ` · affordable in ${wait}` : ' · run jobs to earn cash')) +
+      (warning ? `. ${warning.detail}.` : ''));
   }
 
   function showAway(report) {
@@ -2103,9 +2095,7 @@
     away.siblingJobs += report.siblingJobs || 0;
     away.throttleSeconds += report.throttle * report.credited;
     for (const notice of report.notices) {
-      if (notice.type === 'contract-complete') {
-        away.resolutions.add(`${contractDef(notice.id).name} complete (+${money(notice.reward)})`);
-      } else if (notice.away) {
+      if (notice.away) {
         const title = incidentTypes.get(notice.id).title;
         away.resolutions.add(title + (notice.type === 'ended' ? ' — effect ended' : ' — offer expired'));
       }
@@ -2162,10 +2152,10 @@
       }, onClick() {
         // The originating shop card can be on another tab. The room is the shared feedback surface.
         feel.spend(el.room, bought.cost, false);
-        feel.purchase(bought.purchases.length);
+        feel.purchase(bought.purchases.reduce((n, item) => n + item.count, 0));
         for (const item of bought.purchases) {
           const card = cards.find(card => card.kind === item.kind && card.def.id === item.id);
-          purchaseLog(card, { cost: item.cost, count: 1 });
+          purchaseLog(card, { cost: item.cost, count: item.count });
         }
         render();
         save();
@@ -2494,7 +2484,7 @@
     }
     shopStructure = '';
     shopMoney = undefined;
-    if (lastStats) setText(el.jobValue, '+' + money(lastStats.clickValue));
+    if (lastStats) setText(el.jobValue, '+' + money(lastStats.spotClickValue));
     render();
     updateTitle(true);
   }
@@ -2627,12 +2617,16 @@
     if (state.staff.sysadmin && state.staff.sysadminEnabled) {
       for (const {id, count} of E.runSysadmin(state)) {
         items.push({buyer: sysadminLabel, name: E.lookup('cooler', id).name, count});
+        dollhouse.credit('sysadmin', 'cooler', id);
       }
     }
     if (state.staff.manager && state.managerEnabled) {
       for (const plan of E.runManager(state, now, recentTapRate(performance.now()), true)) {
         lastManagerPurchase = performance.now();
-        for (const {kind, id} of plan.steps) items.push({buyer: managerLabel, name: E.lookup(kind, id).name, count: 1});
+        for (const {kind, id} of plan.steps) {
+          items.push({buyer: managerLabel, name: E.lookup(kind, id).name, count: 1});
+          dollhouse.credit('manager', kind, id);
+        }
       }
     }
     if (!items.length) return;
@@ -2669,7 +2663,7 @@
     return !suspended && document.visibilityState === 'visible' && seconds >= 0 && seconds <= CONFIG.eventLiveGapSeconds;
   }
 
-  function modalOpen() { return el.modal.open || el.perkDialog.open || el.settingsDialog?.open || el.photoDialog.open || achievementPanel.isOpen(); }
+  function modalOpen() { return el.modal.open || el.perkDialog.open || el.settingsDialog?.open || el.photoDialog.open || achievementPanel.isOpen() || customerDesk.isOpen(); }
 
   // A click can arrive ahead of the first timer after sleep. Pay for elapsed time
   // at the old production rate before a purchase or move changes that rate.
@@ -2693,8 +2687,8 @@
       if (suspended || document.hidden || reloadingSave) return;
       if (clock) { paintClockTick(); return; }
       if (powerChanged || !lastStats) { render(); return; }
-      feel.updateMoney(state.money, lastStats.income);
-      renderTapBoost(lastStats.income);
+      feel.updateMoney(state.money, lastStats.spotIncome);
+      renderTapBoost(lastStats.spotIncome);
       renderShop(lastStats);
       renderGoal();
       achievementPanel.update(lastStats);
@@ -2705,6 +2699,7 @@
   function paintClockTick() {
     if (state.perkChoicePending) { guidance.update(lastStats); return; }
     const st = render(true);
+    customerDesk.update();
     if (!pendingStaffOrders.length) updateShopAdvice();
     checkStory(st);
     guidance.update(st);
@@ -2728,6 +2723,8 @@
     requestPersistentStorage();
     const saved = readSave();
     state = saved ? E.deserialize(saved, Date.now()) : E.newState(Date.now());
+    // The customer experiment runs only in preview builds, even if a backup code carries it over.
+    if (!channel.preview && state.customers?.enabled) E.setCustomersEnabled(state, false);
     guidance.initialize(!!saved);
     E.ensureGoals(state);
     previousOffer = state.event;
@@ -3234,7 +3231,7 @@
       flight = null;
     }
     function spawn(now) {
-      if (endsAt || grace > 0 || modalOpen() || E.machineCount(state) === 0) return false;
+      if (endsAt || grace > 0 || modalOpen() || E.machineCount(state) === 0 || state.customers?.enabled) return false;
       endsAt = now + durationSeconds * 1000;
       E.markBonusAppeared(state);
       state.priorityWasFlying = true;
@@ -3252,6 +3249,11 @@
       return true;
     }
     function tick(now, live, gap, allowSpawn) {
+      // Walk-in customers replace priority requests while the experiment is on.
+      if (state.customers?.enabled) {
+        if (endsAt) withdraw();
+        return;
+      }
       if (!live || modalOpen()) {
         if (endsAt) withdraw(suspended);
         if (!live) grace = returnGraceSeconds;
@@ -3287,6 +3289,7 @@
       const p = event.detail || event.pointerType ? { x: event.clientX, y: event.clientY } : centerOf(button);
       withdraw();
       const reward = E.claimBonus(state);
+      if (!reward) return; // customers took over (experiment): a request never pays alongside them
       const jackpot = reward.tier === 'jackpot';
       const label = '+' + exactMoney(reward.amount) + (jackpot ? ' JACKPOT!' : ' PRIORITY!');
       feel.priorityReward(p, label, jackpot);
@@ -3301,6 +3304,418 @@
       save();
     });
     return { tick, force, reset };
+  }
+
+  // Experimental walk-in customers (phase 2a). Preview builds only: a status line under
+  // Next step, a dialog of ticket and job cards, the log and one status announcement.
+  // economy.js owns every number; this only shows it and forwards Accept, Decline, Cancel.
+  function createCustomerDesk() {
+    const bar = $('customer-bar'), summary = $('customer-summary'), openButton = $('customer-open');
+    const dialog = $('customer-dialog'), jobList = $('customer-jobs'), waitingList = $('customer-waiting');
+    const announcer = $('customer-announcement'), toggle = $('customers-toggle');
+    const contracts = new Map(E.CONTRACTS.map(def => [def.id, def]));
+    const cards = new Map();
+    let shownKey = '', phases = new Map(), lastSummary = '';
+    const on = () => channel.preview && !!state?.customers?.enabled;
+    const pct = value => Math.round(value * 100) + '%';
+    const staffName = id => E.lookup('staff', id).name;
+    const machineName = (id, n) => E.lookup('machine', id).name + (n === 1 ? '' : 's');
+    const duration = seconds => E.formatDuration(Math.max(1, Math.ceil(seconds)));
+    const tapRate = () => recentTapRate(performance.now());
+
+    function needs(def, st) {
+      const n = def.needs, list = [];
+      if (n.machine) {
+        const have = state.machines[n.machine.id] || 0;
+        list.push({ met: have >= n.machine.count, text: `${n.machine.count} ${machineName(n.machine.id, n.machine.count)} (you have ${have})` });
+      }
+      if (n.staff) list.push({ met: !!state.staff[n.staff], text: `${staffName(n.staff)} hired` });
+      if (n.maxLoad !== undefined) list.push({ met: st.load <= n.maxLoad + 1e-9, text: `Heat at most ${pct(n.maxLoad)} (now ${pct(st.load)})` });
+      if (n.minPower) list.push({ met: st.power >= n.minPower - 1e-9, text: `Power at least ${pct(n.minPower)} (now ${pct(st.power)})` });
+      return list;
+    }
+
+    function paintNeeds(list, def, st) {
+      const items = needs(def, st);
+      list.replaceChildren(...(items.length ? items : [{ met: true, text: 'No special requirements' }]).map(item => {
+        const li = make('li', item.met ? 'met' : 'unmet', (item.met ? '✓ ' : '✗ ') + item.text);
+        return li;
+      }));
+    }
+
+    // The unmet requirement with its current and required values.
+    function reasonText(gap) {
+      if (gap.kind === 'heat') return `heat ${pct(gap.now)}, limit ${pct(gap.limit)}`;
+      if (gap.kind === 'power') return `Power ${pct(gap.now)}, needs ${pct(gap.limit)}`;
+      if (gap.kind === 'machine') return `${gap.have} of ${gap.count} ${machineName(gap.id, gap.count)}`;
+      if (gap.kind === 'staff') return `no ${staffName(gap.id)}`;
+      return '';
+    }
+
+    // What clears it, with the cheapest purchase where one does.
+    function fixText(gap, st) {
+      const fix = E.contractFix(state, gap, st);
+      if (!fix) return '';
+      if (fix.kind === 'heat') {
+        const coolers = fix.coolers.map(c => `${c.count} ${E.lookup('cooler', c.id).name}${c.count === 1 ? '' : 's'}`).join(' + ');
+        const buy = coolers ? `add ${coolers} (${money(fix.cost, 'ceil')})` : 'add cooling';
+        return `Fix: ${buy}${fix.lowerPower ? ' or lower Power' : ''}.`;
+      }
+      if (fix.kind === 'power') return `Fix: raise Power to ${pct(fix.power)} (open Heat). Higher Power also makes more heat.`;
+      if (fix.kind === 'machine') return `Fix: buy ${fix.count} more ${machineName(fix.id, fix.count)} (${money(fix.cost, 'ceil')}).`;
+      if (fix.kind === 'staff') return `Fix: hire a ${staffName(fix.id)} (${money(fix.cost, 'ceil')}).`;
+      return '';
+    }
+
+    function act(fn) {
+      // Settle elapsed time at the old rates first, as a priority request does.
+      updateClock(Date.now(), true, false);
+      fn();
+      render();
+      update(true);
+      save();
+    }
+
+    const capacity = $('manager-order-capacity'), budget = $('sysadmin-order-budget');
+    capacity.max = String(Math.round(E.CUSTOMERS.maxShare * 100));
+    const types = $('manager-order-types').querySelector('fieldset');
+    const orderRoles = ['sibling', 'sysadmin', 'manager'];
+    function changeOrder(role, patch) {
+      if (on() && state.staff[role]) act(() => E.setCustomerOrder(state, role, patch));
+    }
+    for (const role of ['manager', 'sysadmin']) {
+      $(role + '-order-enabled').addEventListener('change', e => changeOrder(role, { enabled: e.target.checked }));
+    }
+    capacity.addEventListener('input', () => setText($('manager-order-capacity-value'), capacity.value + '%'));
+    capacity.addEventListener('change', () => changeOrder('manager', { maxShare: Number(capacity.value) / 100 }));
+    budget.addEventListener('change', () => {
+      if (budget.value && budget.reportValidity()) changeOrder('sysadmin', { budget: budget.valueAsNumber });
+    });
+    budget.addEventListener('blur', () => {
+      if (on()) budget.value = String(E.customerOrders(state).sysadmin.budget);
+    });
+    types.addEventListener('change', () => {
+      changeOrder('manager', { types: [...types.querySelectorAll('input:checked')].map(input => input.value) });
+    });
+    function paintOrders() {
+      const visible = on() && orderRoles.some(role => state.staff[role]);
+      setHidden($('staff-orders'), !visible);
+      if (!visible || $('shop-panel-staff').hidden || $('sheet-staff').hidden) return;
+      const orders = E.customerOrders(state);
+      for (const role of orderRoles) {
+        setHidden($(role + '-order'), !state.staff[role]);
+        if (!state.staff[role]) continue;
+        const prep = state.customers.jobs.filter(job => job.prepLeft > 0 && contracts.get(job.type).crew === role);
+        const active = prep[0], next = prep[1];
+        setText($(role + '-workload'), active ? 'Setting up ' + contracts.get(active.type).name + '.'
+          + (next ? ' Next: ' + contracts.get(next.type).name + '.' : '') : 'Ready for a setup.');
+      }
+      if (state.staff.sysadmin) {
+        $('sysadmin-order-enabled').checked = orders.sysadmin.enabled;
+        if (document.activeElement !== budget) budget.value = String(orders.sysadmin.budget);
+        setText($('sysadmin-order-spent'), money(orders.sysadmin.spent) + ' spent on current jobs.');
+      }
+      if (!state.staff.manager) return;
+      setText($('manager-order-help'), `The Manager reviews each eligible job for ${E.CUSTOMERS.managerReviewSeconds} seconds and takes ${pct(E.CUSTOMERS.managerCommission)} of its bonus above normal machine earnings. Accept it yourself to keep the full bonus.`);
+      const review = orders.manager.review;
+      const ticket = review && state.customers.waiting.find(t => t.id === review.ticketId);
+      setHidden($('manager-order-review'), !ticket);
+      if (ticket) {
+        const quote = E.customerQuote(state, ticket.id, tapRate());
+        const status = review.pausedForSetup ? `Review waits for setup · ${quote.def.name}` : `Reviewing ${quote.def.name}`;
+        setText($('manager-order-review'), `${status} · ${duration(review.secondsLeft)} left. Manager offer: ${money(quote.managerReviewPay)}.`);
+      }
+      $('manager-order-enabled').checked = orders.manager.enabled;
+      if (document.activeElement !== capacity) {
+        capacity.value = String(Math.round(orders.manager.maxShare * 100));
+        setText($('manager-order-capacity-value'), capacity.value + '%');
+      }
+      if (!types.querySelector('input')) for (const def of contracts.values()) {
+        const label = make('label', 'order-option'), input = make('input');
+        input.type = 'checkbox';
+        input.value = def.id;
+        label.append(input, def.name);
+        types.append(label);
+      }
+      for (const input of types.querySelectorAll('input')) input.checked = orders.manager.types.includes(input.value);
+      setText($('manager-order-type-count'), orders.manager.types.length + '/' + contracts.size);
+    }
+    const openOrders = new MutationObserver(paintOrders);
+    for (const panel of ['shop-panel-staff', 'sheet-staff']) openOrders.observe($(panel), { attributes: true, attributeFilter: ['hidden'] });
+
+    function ticketCard(ticket) {
+      const def = contracts.get(ticket.type);
+      const li = make('li', 'customer-card');
+      li.dataset.ticket = ticket.id;
+      const noteId = `customer-note-${ticket.id}`;
+      const needList = make('ul', 'customer-needs'), pay = make('p', 'customer-pay'), note = make('p', 'customer-note');
+      note.id = noteId;
+      const actions = make('div', 'customer-actions');
+      const accept = make('button', 'btn primary', 'Accept'), decline = make('button', 'btn', 'Decline');
+      accept.type = decline.type = 'button';
+      accept.setAttribute('aria-describedby', noteId);
+      accept.addEventListener('click', () => act(() => {
+        const result = E.acceptCustomer(state, ticket.id, tapRate());
+        if (result.ok) log(`Accepted ${def.name} for the ${def.customer.toLowerCase()}.`, 'good');
+      }));
+      decline.addEventListener('click', () => act(() => {
+        if (E.declineCustomer(state, ticket.id)) log(`Declined ${def.name}. The ${def.customer.toLowerCase()} left.`);
+      }));
+      actions.append(accept, decline);
+      li.append(make('h4', null, def.name), make('p', 'customer-who', def.customer), needList, pay, note, actions);
+      return { li, update(st) {
+        const q = E.customerQuote(state, ticket.id, tapRate());
+        if (!q) return;
+        paintNeeds(needList, def, st);
+        const separateOffer = q.managerReviewPay != null && q.managerReviewPay < q.pay - 1e-9;
+        let text = `${separateOffer ? 'Accept now for' : 'Pays'} ${money(q.pay)}: ${pct(q.share)} of your machines for ${duration(q.seconds)}, ${money(q.extra)} more than they earn normally.`;
+        if (q.jobPayLoss > q.extra * 0.02) text += ` Job pay drops by about ${money(q.jobPayLoss)} while it runs.`;
+        setText(pay, text);
+        const crew = staffName(def.crew);
+        const notes = [q.crewHired ? `Your ${crew} preps it in ${duration(q.prep)}.` : `Prep takes ${duration(q.prep)}; a ${crew} would halve it.`];
+        if (q.managerReviewLeft != null) notes.push(`${q.managerReviewPaused ? 'Review waits for Manager setup' : 'Manager reviewing'} · ${duration(q.managerReviewLeft)} left. `
+          + (separateOffer ? `Manager approval would pay ${money(q.managerReviewPay)}.` : 'You can accept now.'));
+        if (q.queuedBehind != null) notes.push(`Setup waits ${duration(q.setupWait)} for ${crew} to finish their current job.`);
+        const blocker = q.blockers[0];
+        if (blocker?.kind === 'busy') notes.unshift(`${q.blockers[0].max} jobs are already running.`);
+        else if (blocker?.kind === 'capacity') notes.unshift(`Only ${pct(Math.max(0, blocker.free))} of your machines are free for customers.`);
+        else if (blocker?.kind === 'machine' || blocker?.kind === 'staff') notes.unshift(`Can't accept yet: ${reasonText(blocker)}.`);
+        else if (q.conditions.length) notes.unshift(`Starts paused: ${q.conditions.map(reasonText).join('; ')}. ${fixText(q.conditions[0], st)}`);
+        setText(note, notes.join(' '));
+        accept.disabled = !q.canAccept;
+      } };
+    }
+
+    function jobCard(job) {
+      const def = contracts.get(job.type);
+      const li = make('li', 'customer-card');
+      li.dataset.job = job.id;
+      const bar = make('progress');
+      bar.max = 1;
+      bar.setAttribute('aria-label', `${def.name} progress`);
+      const status = make('p', 'customer-note'), fix = make('p', 'customer-fix'), pay = make('p', 'customer-pay');
+      const cancel = make('button', 'btn', 'Cancel');
+      cancel.type = 'button';
+      cancel.addEventListener('click', () => act(() => {
+        const paid = E.cancelCustomerJob(state, job.id);
+        log(`Cancelled ${def.name}. Paid ${money(paid)} for the work done.`);
+      }));
+      const actions = make('div', 'customer-actions');
+      actions.append(cancel);
+      li.append(make('h4', null, def.name), make('p', 'customer-who', def.customer), bar, status, fix, pay, actions);
+      return { li, update(st) {
+        const live = state.customers.jobs.find(j => j.id === job.id);
+        if (!live) return;
+        const view = E.customerJobStatus(state, live, st);
+        bar.value = view.progress;
+        status.classList.toggle('paused', view.phase === 'paused');
+        const crew = state.staff[def.crew] ? `Your ${staffName(def.crew)} is` : 'You are';
+        setText(status, view.queuedBehind != null ? `Waiting for ${staffName(def.crew)}: setup starts in about ${duration(view.setupWait)}.`
+          : view.phase === 'prep' ? `Preparing: ${crew} setting up the machines (${duration(live.prepLeft)}).`
+          : view.phase === 'paused' ? `Paused at ${pct(view.progress)}: ${view.shortfalls.map(reasonText).join('; ')}.`
+          : `Running: ${pct(view.progress)} done, about ${duration(view.secondsLeft)} left.`);
+        const fixes = view.phase === 'paused' ? view.shortfalls.map(gap => fixText(gap, st)).join(' ') : '';
+        setText(fix, fixes);
+        setHidden(fix, !fixes);
+        setText(pay, `Pays ${money(view.pay)} when it finishes.`);
+        cancel.textContent = `Cancel (pays ${money(live.done)})`;
+      } };
+    }
+
+    function rebuild() {
+      const c = state.customers;
+      const key = c.jobs.map(j => 'j' + j.id).concat(c.waiting.map(t => 't' + t.id)).join();
+      if (key === shownKey) return;
+      const focusLost = dialog.contains(document.activeElement) && document.activeElement !== $('customer-close');
+      const focusedCard = focusLost ? document.activeElement.closest('.customer-card') : null;
+      for (const [id] of cards) if (!key.split(',').includes(id)) cards.delete(id);
+      const build = (id, factory, item) => { if (!cards.has(id)) cards.set(id, factory(item)); return cards.get(id).li; };
+      jobList.replaceChildren(...(c.jobs.length ? c.jobs.map(j => build('j' + j.id, jobCard, j))
+        : [make('li', 'customer-empty', 'No jobs running. Accept a customer below.')]));
+      waitingList.replaceChildren(...(c.waiting.length ? c.waiting.map(t => build('t' + t.id, ticketCard, t))
+        : [make('li', 'customer-empty', 'Nobody is waiting. Customers walk in every minute or two, up to three at a time.')]));
+      if (focusedCard && !focusedCard.isConnected) $('customer-close').focus();
+      shownKey = key;
+    }
+
+    function paintLedger(st) {
+      const c = state.customers;
+      setText($('ledger-passive'), `${rate(st.spotIncome)} reaches your balance now`);
+      setText($('ledger-reserved'), st.customerShare > 0
+        ? `${pct(st.customerShare)} of your machines, ${rate(st.customerIncome)} of output stored in jobs`
+        : c.jobs.length ? 'Nothing: no job is running right now' : 'Nothing');
+      const extra = c.counters.extra;
+      setText($('ledger-earned'), c.counters.paid > 0
+        ? `${money(c.counters.paid)} paid for ${c.counters.completed} ${c.counters.completed === 1 ? 'job' : 'jobs'}, ${money(Math.max(0, extra))} above normal`
+        : 'None yet: a job pays when it finishes');
+    }
+
+    function summaryText(st) {
+      const c = state.customers;
+      const waiting = c.waiting.length ? `${c.waiting.length} waiting` : '';
+      const job = c.jobs[0];
+      if (!job) return waiting ? `${c.waiting.length === 1 ? 'A customer is' : waiting.replace(' waiting', ' customers are')} waiting.` : 'Waiting for the first customer.';
+      const view = E.customerJobStatus(state, job, st);
+      const name = contracts.get(job.type).name;
+      const first = view.queuedBehind != null ? `${name}: waiting for ${staffName(contracts.get(job.type).crew)}`
+        : view.phase === 'prep' ? `${name}: preparing` : view.phase === 'paused' ? `${name} paused: ${reasonText(view.shortfalls[0])}`
+        : `${name} ${pct(view.progress)}`;
+      const more = c.jobs.length > 1 ? ' · 1 more job' : '';
+      const reserved = st.customerShare > 0 ? ` · ${pct(st.customerShare)} of machines reserved` : '';
+      return first + more + reserved + (waiting ? ' · ' + waiting : '');
+    }
+
+    function announce(text) {
+      announcer.textContent = text;
+    }
+
+    // Arrivals, completions and pauses go to the log and one polite status message.
+    function report(st) {
+      for (const notice of E.takeCustomerNotices(state)) {
+        if (notice.type === 'arrived') {
+          log(`A customer walked in: ${notice.def.customer}, ${notice.def.name}.`);
+          announce(`Customer waiting: ${notice.def.name}.`);
+        } else if (notice.type === 'order-accepted' || notice.type === 'order-cooling') {
+          const accepted = notice.type === 'order-accepted';
+          const items = !accepted && notice.coolers.map(c => c.count + ' × ' + E.lookup('cooler', c.id).name).join(', ');
+          const text = accepted ? `Manager accepted ${notice.def.name} under your order.`
+            : `Sysadmin bought ${items} for ${money(notice.cost)} to protect ${notice.def.name}.`;
+          log(text, 'good');
+          announce(text);
+          if (!notice.away) dollhouse.customerOrder(accepted ? 'collect' : 'cool', notice);
+        } else if (notice.type === 'completed') {
+          log(`${notice.def.name} done: +${money(notice.amount)} (${money(notice.extra)} over normal).`, 'good');
+          dollhouse.customerDone(notice.job.id, '+' + money(notice.amount));
+          announce(`${notice.def.name} done. Paid ${money(notice.amount)}.`);
+          phases.delete(notice.job.id);
+        }
+      }
+      const next = new Map();
+      for (const job of state.customers.jobs) {
+        const view = E.customerJobStatus(state, job, st);
+        const before = phases.get(job.id);
+        const name = contracts.get(job.type).name;
+        if (before && before !== view.phase) {
+          if (view.phase === 'paused') {
+            log(`${name} paused: ${reasonText(view.shortfalls[0])}. ${fixText(view.shortfalls[0], st)}`, 'bad');
+            announce(`${name} paused.`);
+          } else if (before === 'paused') log(`${name} running again.`);
+        }
+        next.set(job.id, view.phase);
+      }
+      phases = next;
+    }
+
+    function update(force = false) {
+      if (!toggle) return;
+      setHidden($('experiment-settings'), !channel.preview);
+      toggle.setAttribute('aria-pressed', String(on()));
+      setText(toggle, `Walk-in customers: ${on() ? 'On' : 'Off'}`);
+      paintOrders();
+      if (!on()) {
+        setHidden(bar, true);
+        if (dialog.open) dialog.close();
+        return;
+      }
+      const st = E.stats(state);
+      report(st);
+      setHidden(bar, false);
+      const text = summaryText(st);
+      if (text !== lastSummary || force) setText(summary, lastSummary = text);
+      if (!dialog.open) return;
+      rebuild();
+      paintLedger(st);
+      for (const card of cards.values()) card.update(st);
+    }
+
+    toggle?.addEventListener('click', () => {
+      const enable = !on();
+      updateClock(Date.now(), true, false);
+      E.setCustomersEnabled(state, enable);
+      if (enable) priority.reset();
+      log(enable ? 'Walk-in customers switched on. Priority requests are off while they are.'
+        : 'Walk-in customers switched off. Running jobs were cancelled and paid for their work.');
+      render();
+      update(true);
+      save();
+    });
+    // Opens the panel; from the room, at the customer or job that was tapped. A tag over
+    // several jobs ({jobs:[...]}) opens it at all of them, marked, so the player picks one.
+    function open(target = null) {
+      if (!on()) return;
+      shownKey = '';
+      if (!dialog.open) dialog.showModal();
+      update(true);
+      dialog.querySelectorAll('.customer-card.from-room').forEach(other => other.classList.remove('from-room'));
+      delete jobList.dataset.groupJobs;
+      const note = $('customer-group-note');
+      const ids = target?.jobs || (target?.job !== undefined ? [target.job] : null);
+      const cards = target?.ticket !== undefined ? [dialog.querySelector(`.customer-card[data-ticket="${target.ticket}"]`)]
+        : (ids || []).map(id => dialog.querySelector(`.customer-card[data-job="${id}"]`));
+      const found = cards.filter(Boolean);
+      const group = !!target?.jobs && found.length > 1;
+      setHidden(note, !group);
+      if (group) {
+        jobList.dataset.groupJobs = ids.join(' ');
+        setText(note, `From the room: these ${found.length} jobs share the same machines. Each card shows its progress and what it needs.`);
+      }
+      if (found.length) {
+        for (const card of found) { card.classList.add('from-room'); card.tabIndex = -1; }
+        found[0].scrollIntoView({ block: 'nearest' });
+        found[0].focus({ preventScroll: true });
+      } else $('customer-close').focus();
+    }
+    openButton.addEventListener('click', () => open());
+    $('customer-close').addEventListener('click', () => dialog.close());
+
+    // What the room shows: who is waiting and how each job is doing, with the same words
+    // the panel uses for the buttons over them. Readiness is re-checked once a second.
+    let readiness = new Map(), readyAt = 0;
+    function ticketReady(ticket, st, now) {
+      if (now - readyAt > 1000) { readiness = new Map(); readyAt = now; }
+      if (!readiness.has(ticket.id)) {
+        const q = E.customerQuote(state, ticket.id, tapRate());
+        const status = RoomScene.ticketStatus(q);
+        readiness.set(ticket.id, { ...status, note: readyNote(q, status) });
+      }
+      return readiness.get(ticket.id);
+    }
+    // The room's words for a waiting customer: ready, waiting (nothing to do), or what to fix.
+    // Every cause is named, fixes first, in the panel's terms.
+    function readyNote(q, status) {
+      if (status.ready === 'ok') return 'Ready to accept.';
+      const gap = kind => [...q.blockers, ...q.conditions].find(g => g.kind === kind);
+      const waitText = kind => kind === 'busy' ? `a free job slot (${gap('busy').max} jobs are running)`
+        : `machine capacity (only ${pct(Math.max(0, gap('capacity').free))} free for customers)`;
+      const waits = status.waits.map(waitText).join(' and ');
+      if (status.ready === 'wait') return `Waiting for ${waits}. Nothing to fix.`;
+      const fixText = kind => kind === 'income' ? 'no machines earning' : kind === 'perk' ? 'a perk to choose' : reasonText(gap(kind));
+      const blocked = status.fixes.some(kind => !['heat', 'power'].includes(kind));
+      return `Needs a fix: ${status.fixes.map(fixText).join('; ')}. ${blocked ? 'Can\'t be accepted yet.' : 'Would start paused.'}`
+        + (waits ? ` Then waits for ${waits}.` : '');
+    }
+    function roomView(st) {
+      if (!on()) return null;
+      const c = state.customers, now = performance.now();
+      return {
+        waiting: c.waiting.map(ticket => {
+          const def = contracts.get(ticket.type), status = ticketReady(ticket, st, now);
+          return { id: ticket.id, type: ticket.type, ready: status.ready === 'ok' ? 'ok' : status.ready + ':' + status.reason,
+            label: `${def.customer} is waiting: ${def.name}. ${status.note} Open Customers.` };
+        }),
+        jobs: c.jobs.map(job => {
+          const def = contracts.get(job.type), view = E.customerJobStatus(state, job, st);
+          const gap = view.shortfalls[0];
+          const text = view.queuedBehind != null ? 'waiting for ' + staffName(def.crew)
+            : view.phase === 'prep' ? 'preparing' : view.phase === 'paused' ? `paused, ${reasonText(gap)}` : `${pct(view.progress)} done`;
+          return { id: job.id, type: job.type, phase: view.phase, progress: view.progress,
+            prepProgress: job.prep > 0 ? Math.min(1, 1 - job.prepLeft / job.prep) : 1, prepLeft: job.prepLeft,
+            queuedBehind: view.queuedBehind, reason: view.phase === 'paused' ? gap?.kind || null : null, share: job.share, crew: def.crew,
+            machine: def.needs.machine?.id || null, label: `${def.name} for the ${def.customer.toLowerCase()}: ${text}. Open Customers.` };
+        }),
+      };
+    }
+    return { update, open, roomView, isOpen: () => dialog.open };
   }
 
   function createSettingsPanel(api) {
@@ -4514,6 +4929,16 @@
   const feel = createFeel();
   const guidance = createNewsAndTips();
   const priority = createPriorityRequest();
+  const customerDesk = createCustomerDesk();
+  roomCustomerView = customerDesk.roomView;
+  // Tapping a waiting customer or a job tag opens the Customers panel at it. While the room is
+  // being tapped quickly for jobs, a customer who walks under the finger doesn't interrupt:
+  // that tap runs a job like any other.
+  dollhouse.onCustomer((target, event) => {
+    const last = recentTaps[recentTaps.length - 1];
+    if (event.detail && last && performance.now() - last.at < CUSTOMER_TAP_GRACE_MS) { runManualJob(event); return; }
+    customerDesk.open(target);
+  });
   const decorStudio = createDecorationStudio();
   const achievementPanel = createAchievementPanel({ state: () => state, feel, log, save });
   const backups = createSaveBackups(window.Backup);

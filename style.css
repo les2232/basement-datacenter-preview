@@ -897,6 +897,20 @@ body.effects-paused::after, body.effects-paused::before { animation-play-state: 
 #manager-budget-value { color: var(--accent); font-family: var(--mono); }
 #manager-budget { width: 100%; min-height: var(--tap-target); margin: 0; accent-color: var(--accent); }
 #manager-budget-help, #board-rewards { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+#staff-orders { margin-top: 16px; }
+#staff-orders h3 { margin: 0 0 8px; }
+.staff-order { border: 1px solid var(--line); border-radius: 9px; padding: 12px; margin: 8px 0; }
+.staff-order h4, .staff-order p { margin: 0 0 5px; }
+.staff-order p { color: var(--muted); font-size: 13px; }
+.staff-order .order-option, .staff-order summary { display: flex; gap: 8px; align-items: center; min-height: var(--tap-target); cursor: pointer; }
+.staff-order summary { display: list-item; align-content: center; }
+.staff-order fieldset { min-width: 0; padding: 4px 10px; margin: 4px 0; border: 1px solid var(--line); }
+.staff-order .order-setting { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; }
+.staff-order input { accent-color: var(--accent); }
+.staff-order input[type="checkbox"] { width: 18px; height: 18px; flex: none; }
+.staff-order input[type="number"] { width: 8ch; min-height: var(--tap-target); font: inherit; }
+.staff-order input[type="range"] { width: 100%; min-height: var(--tap-target); margin: 0; }
+.staff-order output, #manager-order-type-count { color: var(--accent); font-family: var(--mono); white-space: nowrap; }
 #board-rewards { white-space: pre-line; line-height: 1.55; }
 .challenge-picker label { display: block; margin-bottom: 5px; font-weight: 650; }
 .challenge-picker select {

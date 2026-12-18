@@ -8,7 +8,39 @@
   const closeButton = id('sheet-close');
   const scroll = id('sheet-scroll');
   const tabs = [...document.querySelectorAll('[data-open-sheet]')];
-  const wide = matchMedia('(min-width:800px) and (min-aspect-ratio:1/1)');
+  const wide = matchMedia('(min-width:800px) and (min-height:501px) and (min-aspect-ratio:1/1), (min-width:960px) and (min-aspect-ratio:1/1)');
+  const phone = matchMedia('(max-width:599px), (max-width:959px) and (max-height:500px) and (orientation:landscape)');
+  // Give play and updates separate space on phones. Move the existing controls so their
+  // handlers, live regions and state survive a rotation; return them to their original
+  // places in the wide layout and the decoration workbench.
+  const updates = document.createElement('section');
+  updates.className = 'room-updates';
+  updates.setAttribute('aria-label', 'Room updates and goals');
+  updates.tabIndex = 0;
+  const homes = new Map();
+  function moveControl(node, parent) {
+    const home = document.createComment(node.id || node.className);
+    node.before(home); homes.set(node, home); parent.append(node);
+  }
+  function arrangePhone() {
+    const compact = phone.matches && !document.body.classList.contains('decorating');
+    if (compact === updates.isConnected) return;
+    const focused = document.activeElement;
+    document.body.classList.toggle('compact-play', compact);
+    if (compact) {
+      document.querySelector('.room-panel').after(updates);
+      moveControl(id('customer-open'), document.querySelector('.location-actions'));
+      for (const node of [id('notice-slot'), id('incident-banner'), id('fire-rebuild'), id('goal-strip'),
+        id('room-terms'), id('reputation'), document.querySelector('.room-foot'), id('news-ticker')]) moveControl(node, updates);
+    } else {
+      for (const [node, home] of homes) home.replaceWith(node);
+      homes.clear(); updates.remove();
+    }
+    if (focused !== document.body && focused.isConnected && document.activeElement !== focused) focused.focus({preventScroll:true});
+  }
+  phone.addEventListener('change', arrangePhone);
+  new MutationObserver(arrangePhone).observe(id('decorate-btn'), {attributes:true, attributeFilter:['aria-expanded']});
+  arrangePhone();
   const titles = {shop:'Shop', staff:'Staff', goals:'Goals', stats:'Stats'};
   let selected = 'shop';
   let opened = false;
@@ -164,15 +196,14 @@
     const staffDot = staffTab.querySelector('.shop-tab-dot');
     const shopDots = [...id('shop-tabs').querySelectorAll('.shop-tab-dot')].filter(dot=>dot !== staffDot);
     const goalDot = id('goals-toggle').querySelector('.claim-dot');
-    const contractDot = id('contracts-dot');
     const laptop = document.querySelector('.card[data-item="laptop"]');
     const signal = () => {
       navDot('staff').hidden = staffDot.hidden;
       navDot('shop').hidden = !(shopDots.some(dot=>!dot.hidden) || (laptop && !laptop.disabled));
-      navDot('goals').hidden = (goalDot.hidden || id('goals-toggle').hidden) && contractDot.hidden;
+      navDot('goals').hidden = goalDot.hidden || id('goals-toggle').hidden;
     };
     const observer = new MutationObserver(signal);
-    for (const node of [...shopDots,staffDot,goalDot,contractDot,laptop]) if (node) observer.observe(node,{attributes:true,attributeFilter:['hidden','disabled']});
+    for (const node of [...shopDots,staffDot,goalDot,laptop]) if (node) observer.observe(node,{attributes:true,attributeFilter:['hidden','disabled']});
     signal();
     paintPanels();
     if (wide.matches && staffTab.getAttribute('aria-selected')==='true') select('shop');

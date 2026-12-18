@@ -90,11 +90,11 @@
         <button type="button" id="next-step-action" aria-describedby="next-step-text" hidden></button>
       </div>
       <span class="news-sr" id="next-step-announcement" role="status" aria-atomic="true"></span>
-      <div class="next-step contract-line" id="contract-line" hidden>
-        <p><span class="next-step-label">Contract</span> <span id="contract-line-text"></span></p>
-        <button type="button" id="contract-line-action" aria-describedby="contract-line-text">View</button>
+      <div class="next-step customer-bar" id="customer-bar" data-step="customers" hidden>
+        <p><span class="next-step-label">Customers</span> <span id="customer-summary"></span></p>
+        <button type="button" id="customer-open" aria-haspopup="dialog" aria-controls="customer-dialog" aria-describedby="customer-summary"><span class="customer-view-label">View</span><span class="customer-phone-label">Customers</span></button>
       </div>
-      <span class="news-sr" id="contract-announcement" role="status" aria-atomic="true"></span>
+      <span class="news-sr" id="customer-announcement" role="status" aria-atomic="true"></span>
     </section>
 
     <div class="game-board">
@@ -211,30 +211,42 @@
             <input id="manager-budget" type="range" aria-describedby="manager-budget-help">
             <p id="manager-budget-help">The most the Manager can spend on one Best buy, including its cooling.</p>
           </div>
+          <section id="staff-orders" aria-labelledby="staff-orders-title" hidden>
+            <h3 id="staff-orders-title">Customer orders</h3>
+            <article class="staff-order" id="sibling-order" hidden>
+              <h4>Little Sibling</h4>
+              <p id="sibling-workload"></p>
+            </article>
+            <article class="staff-order" id="sysadmin-order" hidden>
+              <h4>Sysadmin</h4>
+              <p id="sysadmin-workload"></p>
+              <label class="order-option"><input type="checkbox" id="sysadmin-order-enabled" aria-describedby="sysadmin-order-help">Protect jobs from heat</label>
+              <p id="sysadmin-order-help">Buy cooling to stay five percentage points below an accepted job’s heat limit.</p>
+              <label class="order-setting" for="sysadmin-order-budget">Cooling budget per accepted job ($)
+                <input type="number" id="sysadmin-order-budget" min="0" max="9007199254740991" step="any" inputmode="decimal" aria-describedby="sysadmin-order-help sysadmin-order-spent">
+              </label>
+              <p id="sysadmin-order-spent"></p>
+            </article>
+            <article class="staff-order" id="manager-order" hidden>
+              <h4>Purchasing Manager</h4>
+              <p id="manager-workload"></p>
+              <label class="order-option"><input type="checkbox" id="manager-order-enabled" aria-describedby="manager-order-help">Accept eligible jobs</label>
+              <p id="manager-order-help"></p>
+              <p id="manager-order-review" hidden></p>
+              <label class="order-setting" for="manager-order-capacity">Maximum capacity for all customer jobs
+                <output id="manager-order-capacity-value" for="manager-order-capacity"></output>
+              </label>
+              <input type="range" id="manager-order-capacity" min="0" max="60" step="1" aria-describedby="manager-order-help">
+              <details id="manager-order-types"><summary>Job types <span id="manager-order-type-count"></span></summary>
+                <fieldset><legend>Jobs the Manager may accept</legend></fieldset>
+              </details>
+            </article>
+          </section>
         </section>
       </div>
 </section>
           <section id="sheet-staff" hidden><p id="staff-lock" class="empty-state">Staff will appear as your startup grows.</p></section>
-          <section id="sheet-goals" hidden>
-            <section id="contracts-panel" aria-labelledby="contracts-heading">
-              <div class="contracts-heading"><h3 id="contracts-heading" tabindex="-1">Client contracts</h3><span id="contracts-dot" class="claim-dot" hidden></span></div>
-              <p id="contracts-lock" class="empty-state"></p>
-              <p id="contracts-intro">One client at a time. Progress pauses instead of failing, and keeps counting while you're away.</p>
-              <article id="contract-active" class="contract-card" tabindex="-1" aria-labelledby="contract-active-name" hidden>
-                <div class="contract-top"><span class="contract-icon" id="contract-active-icon" aria-hidden="true"></span>
-                  <div class="contract-names"><strong id="contract-active-name"></strong><span class="contract-client" id="contract-active-client"></span></div>
-                  <span class="contract-reward" id="contract-active-reward"></span></div>
-                <p class="contract-terms" id="contract-active-terms"></p>
-                <div class="contract-track" id="contract-track" role="progressbar" aria-labelledby="contract-active-name" aria-describedby="contract-active-status" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div class="contract-fill" id="contract-fill"></div></div>
-                <p class="contract-status" id="contract-active-status"></p>
-                <p class="contract-tradeoff" id="contract-active-tradeoff"></p>
-                <button type="button" class="btn contract-end" id="contract-end">End contract</button>
-              </article>
-              <ul id="contract-offers" aria-label="Contract offers"></ul>
-              <p id="contracts-locked"></p>
-              <span id="contracts-receipt" role="status" aria-atomic="true"></span>
-            </section>
-            <button type="button" id="goals-toggle" aria-expanded="false" aria-controls="goals-panel" hidden>Today's to-do list <span class="claim-dot" hidden></span></button>
+          <section id="sheet-goals" hidden><button type="button" id="goals-toggle" aria-expanded="false" aria-controls="goals-panel" hidden>Today's to-do list <span class="claim-dot" hidden></span></button>
             <p id="goals-lock" class="empty-state">Buy your first laptop to get your first to-do list.</p>        <section id="goals-panel" aria-labelledby="goals-heading" hidden>
           <div class="goals-heading">
             <h3 id="goals-heading">Today's to-do list</h3>
@@ -290,6 +302,13 @@
           <button type="button" class="btn" id="ticker-toggle" aria-pressed="true">Ticker on</button>
           <button type="button" class="btn" id="tips-toggle" aria-pressed="true">Tips on</button>
           <button type="button" class="btn" id="notation-toggle">Numbers: Standard</button>
+        </div>
+      </section>
+      <section id="experiment-settings" aria-labelledby="experiment-title" hidden>
+        <h3 id="experiment-title">Experiments</h3>
+        <p>Walk-in customers bring short jobs that rent part of your machines. Priority requests stay off while customers are on. Switching off cancels running jobs and pays what they produced.</p>
+        <div class="settings-actions">
+          <button type="button" class="btn" id="customers-toggle" aria-pressed="false">Walk-in customers: Off</button>
         </div>
       </section>
       <section aria-labelledby="settings-keys" class="settings-keys">
@@ -361,6 +380,26 @@
         <p>Made in a basement</p>
         <a class="settings-link" href="./privacy.html">Privacy policy</a>
       </section>
+    </div>
+  </dialog>
+
+  <dialog id="customer-dialog" class="modal" aria-labelledby="customer-title">
+    <header class="settings-heading">
+      <h2 id="customer-title">Customers</h2>
+      <button type="button" id="customer-close" class="btn">Close</button>
+    </header>
+    <div class="customer-body">
+      <p class="customer-intro">Each job rents part of your machines. Those machines earn nothing else meanwhile, and the job pays it back at a premium when it finishes. Jobs pause, rather than fail, when a requirement stops being met. Cancelling pays what the machines already produced for it; the job pay they would have added is not refunded.</p>
+      <dl class="customer-ledger" id="customer-ledger">
+        <div><dt>Passive income</dt><dd id="ledger-passive"></dd></div>
+        <div><dt>Reserved for jobs</dt><dd id="ledger-reserved"></dd></div>
+        <div><dt>Contract earnings</dt><dd id="ledger-earned"></dd></div>
+      </dl>
+      <h3 id="customer-jobs-title">Jobs in progress</h3>
+      <p class="customer-group-note" id="customer-group-note" hidden></p>
+      <ul class="customer-list" id="customer-jobs" aria-labelledby="customer-jobs-title"></ul>
+      <h3 id="customer-waiting-title">Waiting at the door</h3>
+      <ul class="customer-list" id="customer-waiting" aria-labelledby="customer-waiting-title"></ul>
     </div>
   </dialog>
 

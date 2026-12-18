@@ -81,3 +81,53 @@ body.effects-paused #room .doll-picture *, #room.outside-view .doll-picture * { 
   fill: #edd5a542; stroke: #fff2c7; stroke-width: 2.2; stroke-dasharray: none;
 }
 .doll-decor-target:hover .doll-decor-pin, .doll-decor-target[aria-pressed="true"] .doll-decor-pin { fill: #846747; }
+
+/* Staff walkers are decoration only: taps go through to the room. */
+.doll-walker, .doll-walker * { pointer-events: none; }
+@container (max-width: 470px) {
+  .doll-bubble-art { transform: scale(1.35); transform-origin: 0 0; }
+}
+
+/* Walk-in customers (experiment). Customers and job tags are drawn in the picture; these
+   transparent buttons over them open the Customers panel. Everything else still taps through
+   to the room and runs a job. */
+.doll-hits { position:absolute; inset:0; pointer-events:none; }
+.doll-hit {
+  position:absolute; display:block; padding:0; margin:0; border:0; border-radius:10px;
+  background:transparent; pointer-events:auto; cursor:pointer; -webkit-tap-highlight-color:transparent;
+  width:5.2%; min-width:24px; height:10%; min-height:44px; transform:translate(-50%,-100%);
+}
+.doll-hit-queue { display:none; }
+@container (max-width: 470px) {
+  .doll-hit-ticket { display:none; }
+  .doll-hit-queue { display:block; }
+}
+/* Set by room-scene.js when customers stand closer than 24 px on screen. */
+.doll-hits-queue .doll-hit-ticket { display:none; }
+.doll-hits-queue .doll-hit-queue { display:block; }
+.doll-hit-job { width:6.6%; min-width:36px; height:5.4%; min-height:32px; transform:translate(-50%,-50%); }
+/* Job buttons sit above customer and queue buttons. room-scene.js also trims or merges buttons
+   so none overlaps another; a trimmed or merged button is placed in pixels. */
+.doll-hit-ticket, .doll-hit-queue { z-index:1; }
+.doll-hit-job { z-index:2; }
+.doll-hit.doll-hit-fitted { transform:none; min-width:0; min-height:0; }
+.doll-hit[hidden], .doll-hit.doll-hit-crowded { display:none; }
+.doll-hit:focus-visible { outline:2px solid #fff2c7; outline-offset:1px; background:#fff2c71f; }
+@media (hover:hover) { .doll-hit:hover { background:#fff2c714; } }
+.doll-decorating .doll-hits { display:none; }
+.doll-lights-job .doll-led { background:var(--job-led,#b8f8d3); box-shadow:0 0 3px var(--job-led,#b8f8d3); }
+.doll-job text, .doll-job-float text { font-family:Archivo,sans-serif; font-weight:850; font-size:10px; }
+.doll-job-count text { fill:#fff3dc; font-size:8.5px; }
+.doll-job-float text { fill:#2f6b45; paint-order:stroke; stroke:#fff3dc; stroke-width:3px; }
+.doll-job-float { animation:doll-job-float 2.4s ease-out both; }
+@keyframes doll-job-float {
+  0% { transform:translateY(4px); opacity:0; }
+  15% { transform:translateY(0); opacity:1; }
+  75% { opacity:1; }
+  100% { transform:translateY(-12px); opacity:0; }
+}
+.doll-job[data-phase="done"] > g { animation:doll-job-done .5s ease-out; transform-box:fill-box; transform-origin:50% 100%; }
+@keyframes doll-job-done { 0% { transform:scale(1); } 40% { transform:scale(1.18); } 100% { transform:scale(1); } }
+@container (max-width: 470px) {
+  .doll-job > g { scale: 1.35; }
+}

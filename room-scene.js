@@ -281,7 +281,7 @@
       + at(line(0,-46,0,-6,'#9c8174',1.7)+ellipse(0,1,12,7,'#ebbf91')+ellipse(0,1,8,4,'#f9d7ae'),50,61,103);
   }
 
-  function bunker() {
+  function bunker(customers) {
     const olive = '#70846c', pale = '#aeb6a0';
     const blastDoor = rect(0,0,95,111,'#404f50',6) + rect(4,3,87,108,'#829284',5)
       + rect(9,8,77,98,'#596a61',4) + rect(14,13,67,88,olive,3)
@@ -298,7 +298,7 @@
       + [17,34,54,77].map((x,i)=>ellipse(x,[36,26,35,21][i],2.5,2.5,'#8f6254')).join('');
     const siren=rect(-10,0,20,5,'#5a625a',1)+traced('M-7 0v-8q0-8 7-8t7 8v8Z','#d3916c','#816659',1.3)
       + line(-4,-9,-4,-5,'#f2c093',1.6);
-    return face('front',49,0,130,blastDoor) + face('front',169,0,125,plotting)
+    return (customers ? '' : face('front',49,0,130,blastDoor)) + face('front',169,0,125,plotting)
       + face('side',0,242,126,traced('M0 9h210 M0 16h210','none','#53655e',4)
         + range(6, i=>rect(11+i*37,5,4,16,pale,1)))
       + face('side',0,236,84,rect(0,0,45,35,'#485951',2) + range(6,i=>rect(5,4+i*4.5,35,1.7,'#a2ad98')))
@@ -307,7 +307,7 @@
       + range(2,i=>block(8,188+i*25,10,20,24,9,['#b4ad91','#929072','#76735e']));
   }
 
-  function orbital() {
+  function orbital(customers) {
     const stars = range(28,i => ellipse((9+i*53)%189, (4+i*29)%65, i%5===0?1.5:.8, i%5===0?1.5:.8, '#e0e9dd'));
     const aperture = 'M15 0H173L190 15V55L174 72H15L0 57V16Z';
     const window = traced(aperture,'#243648','#a9b8b8',8)
@@ -323,7 +323,7 @@
     const lock = rect(0,0,61,84,'#70808d',5)+rect(4,4,53,77,'#c8cec2',4)
       + traced('M14 8h31l5 9v40l-6 12H15l-6-11V16Z','#99a8a8','#697d88',1.8)
       + rect(14,24,30,15,'#586976',4)+rect(16,26,26,10,'#789a9e',3)+rect(18,52,21,4,'#59757d',2);
-    return face('front',96,0,131,window) + face('side',0,198,130,lock)
+    return face('front',96,0,131,window) + (customers ? '' : face('side',0,198,130,lock))
       + [74,239].map(v=>face('side',0,v,105,porthole)).join('')
       + face('front',10,0,134,range(3,i=>rect(0,7+i*13,53,6,'#7f9299',3))+rect(3,54,41,2,'#c5d5c7'))
       + [15,282].map(u=>face('front',u,0,142,rect(0,0,30,5,'#cce9db',2))).join('')
@@ -363,6 +363,38 @@
     let a=block(0,0,0,17,25,33,cream);
     a+=face('front',0,25.1,33,rect(2,3,13,4,'#7f8184',.8)+rect(3,4,9,1,'#bbb9a8')+rect(2,10,12,2,'#a59e91')+ellipse(12,18,1.7,1.7,'#76ae9b')+range(4,i=>rect(3,23+i*1.5,10,.6,'#8a8983')));
     return a+face('side',17.1,24,29,range(5,i=>line(3+i*2,14,3+i*2,23,'#918e86',.8)));
+  }
+  function wiredTowerBankArt() {
+    const steel = ['#adbec0', '#71858b', '#4d5c68'];
+    const cases = ['#f2dbb7', '#cfb79b', '#a69188'];
+    function computer(u, z) {
+      const faceplate = rect(3, 3, 7.5, 2, '#6a7177', .6)
+        + rect(3, 6.5, 5.6, 1, '#ac9384')
+        + rect(3, 15.5, 7.5, 8, '#485461', .9)
+        + range(3, i => rect(4, 17 + i * 2, 5.5, .7, '#909c97'))
+        + '<circle class="bank-power-light" cx="8.5" cy="11.5" r="2" fill="#a8f1cb" stroke="#3f706b" stroke-width=".9"/>';
+      return '<g class="bank-tower">' + block(u, 1, z, 13, 22, 27, cases)
+        + face('front', u, 23.1, z + 27, faceplate) + '</g>';
+    }
+
+    let art = feetShadow(-3, -1, 49, 28);
+    // The legs, trays and narrow edge accents make this one piece of furniture.
+    art += block(-2, 0, 0, 3, 3, 36, steel) + block(42, 0, 0, 3, 3, 36, steel)
+      + block(-3, -1, 1, 49, 27, 3, steel)
+      + computer(0, 4) + computer(15, 4) + computer(30, 4)
+      + block(-2, 23, 1, 3, 3, 34, steel) + block(43, 23, 1, 2, 3, 34, steel)
+      + block(-3, -1, 34, 49, 27, 3, steel)
+      + face('front', -3, 26.1, 37, rect(1, .4, 46, .75, '#d4c4a7'))
+      + computer(0, 37) + computer(15, 37);
+
+    // A low switch, patch leads and a looped cable are exposed on the right.
+    art += block(31, 7, 37, 13, 16, 6, ['#8dada7', '#425764', '#364650'])
+      + face('front', 31, 23.1, 43, range(5, i => rect(1.3 + i * 2.3, 1.8, 1.8, 1.6, '#dfcd9f', .3)))
+      + face('front', 31, 23.3, 43,
+        traced('M2 3v6q0 3 3 3h6q4 0 4 4v6', 'none', '#546b74', 1.6)
+        + traced('M6.5 3v4q0 2 3 2h3q5 0 5 4v16q0 6-4 6q-3 0-3-3v-3', 'none', '#a46748', 1.9)
+        + traced('M6.5 3v4q0 2 3 2h3q5 0 5 4v16', 'none', '#e2a56c', .85));
+    return art;
   }
   function rack(){
     let a=block(0,0,0,30,28,64,metal);
@@ -425,20 +457,127 @@
       +face('front',6,22.2,30,rect(0,0,14,21,'#6ab1bc',2)+rect(2,8,10,11,'#80ddc6',2)+line(3,3,3,16,'#b9ecda',1.3))
       +face('side',26,28,8,traced('M0 2q4 -17 14 -19q7 -2 7 12v5','none','#4f9eaa',3));
   }
-  function worker(role){
+  // Poses: idle is the original standing figure. walk1/walk2 are the two steps of a
+  // stride with the role's kit in hand, work faces the equipment, type is the
+  // Little Sibling's second keystroke frame.
+  function worker(role,pose='idle'){
     const colors={sibling:['#cf8c69','#e1ae89','#614b49','#b5cd91'],sysadmin:['#a6bfba','#ad7c62','#4b4245','#506e77'],manager:['#a993b4','#d8a182','#785753','#555569']}[role];
+    const legs=pose==='walk2'?'M-5 -13l-4 11 -3 1M4 -13l3 11 4 1':'M-5 -13l-1 11 -3 1M4 -13l0 12 4 0';
+    const carrying=pose==='walk1'||pose==='walk2';
     let s=ellipse(1,1,10,3.3,'#392d3c30')
-      +traced('M-5 -13l-1 11 -3 1M4 -13l0 12 4 0','none',colors[3],3.4)
+      +traced(legs,'none',colors[3],3.4)
       +traced('M-8 -21q4-5 9-4q6 0 7 8l-1 6q-7 2-15-1z',colors[0],'#5e5962',.8)
       +ellipse(.8,-29,6.1,7.1,colors[1])+traced('M-5 -25q-5-13 6-13q8 1 7 9l-3-4-7 1z',colors[2],'none')
       +ellipse(4,-29,1,.9,'#483d46');
-    if(role==='manager') s+=traced('M5 -21l7 1-2 11-7-1z','#ddbe93','#826d64',1)+traced('M-3 -21q3 7 8 5','none',colors[1],2.8);
-    if(role==='sysadmin')s+=line(0,-29,7,-30,'#343b43',1.6)+traced('M-7 -20l-3 6 5 2','none',colors[1],2.8);
-    if(role==='sibling')s+=traced('M-3 -21l5 5 8-2','none',colors[1],2.8)
+    if(role==='manager'){
+      if(pose==='work') s+=traced('M4 -34l8 1-2 11-8-1z','#ddbe93','#826d64',1)+traced('M6 -28l2 2 3-4','none','#5f9c6f',1.4)
+        +traced('M-3 -21q4-3 8-9','none',colors[1],2.8);
+      else s+=traced('M5 -21l7 1-2 11-7-1z','#ddbe93','#826d64',1)+traced('M-3 -21q3 7 8 5','none',colors[1],2.8);
+    }
+    if(role==='sysadmin'){
+      s+=line(0,-29,7,-30,'#343b43',1.6)+traced('M-7 -20l-3 6 5 2','none',colors[1],2.8);
+      const toolbox=(x,y)=>rect(x,y,11,7,'#c8685a',1.5)+rect(x,y,11,2,'#e3927a',1)+traced('M'+(x+3)+' '+y+'v-2h5v2','none','#6b4a4c',1.1);
+      if(carrying) s+=traced('M-2 -21l7 6 2 4','none',colors[1],2.8)+toolbox(4,-11);
+      if(pose==='work') s+=toolbox(9,-6)+traced('M-2 -21l9-3 4-5','none',colors[1],2.8)+line(11,-29,15,-33,'#7f8f98',1.6);
+    }
+    if(role==='sibling')s+=traced(pose==='type'?'M-3 -21l5 3 8-4':'M-3 -21l5 5 8-2','none',colors[1],2.8)
       +traced('M-8 -14q6 -2 13 2l-1 10-12-2z','#a9816a','#795f5f',1)
       +traced('M-6 -4l-1 7M2 -2v6','none','#68565a',2);
     return s;
   }
+
+  // Walk-in customers: one body in the staff proportions, dressed by the contract they bring.
+  // colors: [shirt, skin, hair, trousers]. The item is what they carry in and hand over.
+  const visitorLooks={
+    photos:  {colors:['#d5b46f','#e8b48f','#a7a2a3','#6f7f99'],item:'shoebox'},
+    science: {colors:['#79afc6','#d29a76','#5a4036','#5d6f8e'],item:'tube',kid:true},
+    bakery:  {colors:['#d98a86','#c98f6c','#3f3331','#7d6764'],item:'cake',apron:'#f4ece0'},
+    lan:     {colors:['#7a68a3','#e0b18f','#2f2b33','#3e3f52'],item:'drink',headset:true},
+    wedding: {colors:['#56606f','#b67c5c','#2b2422','#2f3640'],item:'camera'},
+    archive: {colors:['#8c6f84','#efc3a0','#6a4a3a','#4a4250'],item:'files',tie:'#5d6f8e'},
+    crunch:  {colors:['#c46a5a','#d5a07e','#2f2a2a','#43495a'],item:'laptop',hood:true},
+    lab:     {colors:['#eeede6','#b88566','#3a2f2c','#5a6b78'],item:'clipboard',coat:true},
+    training:{colors:['#e1a15a','#e7b897','#5a3d2e','#3d4a5c'],item:'tablet',vest:'#5b7c6e'},
+    quarter: {colors:['#3c4356','#d4a184','#2b2626','#353b4b'],item:'briefcase',tie:'#a8424b'},
+  };
+  function carried(kind,x,y){
+    const box=(w,h,fill,lid)=>rect(x-w/2,y-h/2,w,h,fill,1)+(lid?rect(x-w/2,y-h/2,w,2,lid,1):'');
+    switch(kind){
+      case 'shoebox': return box(11,7,'#cf9f76','#e6c39a');
+      case 'tube': return traced('M'+(x-5)+' '+(y-9)+'l9 13','none','#d07b58',3.2)+traced('M'+(x-5)+' '+(y-9)+'l1 1','none','#f3d3a3',3.2);
+      case 'cake': return box(10,8,'#f6ead7')+rect(x-1,y-4,2,8,'#d86d7a')+rect(x-5,y-1,10,2,'#d86d7a');
+      case 'drink': return rect(x-1.5,y-4,4,7,'#6fc98c',1)+rect(x-1.5,y-4,4,1.5,'#d7efe0',1);
+      case 'camera': return box(10,8,'#4c4a55','#6b6976')+ellipse(x+1,y+.5,2.2,2.2,'#2b2c34');
+      case 'files': return box(12,9,'#c9a46e','#e3c48e')+rect(x-3,y-1,6,2.5,'#f4ead2');
+      case 'laptop': return traced('M'+(x-6)+' '+(y-4)+'h11l1 8h-12z','#5d6873','#3c4650',.8);
+      case 'clipboard': return box(8,11,'#c79a6a')+rect(x-3,y-3,6,7,'#fbf3e2')+rect(x-2,y-6,4,2,'#7d6a62');
+      case 'tablet': return box(8,11,'#3a3f4a')+rect(x-3,y-4,6,8,'#86c4c6');
+      case 'briefcase': return box(12,9,'#76503f','#8f6450')+traced('M'+(x-3)+' '+(y-4.5)+'v-2h6v2','none','#4d3a33',1.3);
+    }
+    return '';
+  }
+  function visitor(type,pose='idle'){
+    const look=visitorLooks[type]||visitorLooks.photos, [shirt,skin,hair,pants]=look.colors;
+    const legs=pose==='walk2'?'M-5 -13l-4 11 -3 1M4 -13l3 11 4 1':pose==='walk1'?'M-5 -13l2 11 -3 1M4 -13l-2 11 4 1':'M-5 -13l-1 11 -3 1M4 -13l0 12 4 0';
+    let s=ellipse(1,1,10,3.3,'#392d3c30')+traced(legs,'none',pants,3.4);
+    if(look.coat) s+=traced('M-8 -20q-2 10 0 15l15 0q1-8-1-15z',shirt,'#8d8a86',.7);
+    s+=traced('M-8 -21q4-5 9-4q6 0 7 8l-1 6q-7 2-15-1z',shirt,'#5e5962',.8);
+    if(look.apron) s+=traced('M-3 -21h8l1 14h-10z',look.apron,'#a4968a',.7);
+    if(look.vest) s+=traced('M-7 -21l5-2 1 12-7-1z',look.vest,'none');
+    if(look.tie) s+=traced('M0 -24l2 5 2-5','#f2ead8','none')+line(2,-21,2,-15,look.tie,1.5);
+    if(look.hood) s+=traced('M-7 -31q-4 7 1 10l9 0q4-4 0-10','none',shirt,2.6);
+    s+=ellipse(.8,-29,6.1,7.1,skin)+traced('M-5 -25q-5-13 6-13q8 1 7 9l-3-4-7 1z',hair,'none')+ellipse(4,-29,1,.9,'#483d46');
+    if(look.headset) s+=traced('M-5 -33q5-9 11 0','none','#2f2f36',1.6)+rect(5,-32,3,5,'#2f2f36',1);
+    // Idle and walking carry the item low; the handover pose holds it out.
+    const out=pose==='work';
+    s+=traced(out?'M-2 -21l8-1 5-2':'M-3 -21l4 6 4 3','none',shirt,2.8)+(out?ellipse(11,-24,1.6,1.6,skin):ellipse(5,-12,1.6,1.6,skin));
+    s+=out?carried(look.item,13,-27):carried(look.item,7,-9);
+    return look.kid?group(s,'scale(.84)'):s;
+  }
+
+  // Each contract's colour and icon, for the customer's request bubble and the job's tag.
+  const contractArt={
+    photos:{color:'#c98f3a',glyph:'laptop'}, science:{color:'#4f8fb0',glyph:'tower'}, bakery:{color:'#c95f6b',glyph:'cake'},
+    lan:{color:'#7a62b8',glyph:'fan'}, wedding:{color:'#5a7596',glyph:'rack'}, archive:{color:'#9a7550',glyph:'box'},
+    crunch:{color:'#c2573f',glyph:'gpu'}, lab:{color:'#3f9488',glyph:'liquid'}, training:{color:'#cf8236',glyph:'cluster'},
+    quarter:{color:'#3f5f86',glyph:'mainframe'},
+  };
+  const pen='fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"';
+  const glyphs={
+    laptop:'<path d="M-4-4.5h8v5.5h-8zM-6 3h12" '+pen+'/>',
+    tower:'<path d="M-3-5.5h6v11h-6zM-1-3h2M-1 3h2" '+pen+'/>',
+    cake:'<path d="M-5 5h10v-5h-10zM-4 0v-3h8v3M0-3v-2.5" '+pen+'/>',
+    heat:'<path d="M-1.3-5.5a1.3 1.3 0 0 1 2.6 0v6a2.6 2.6 0 1 1-2.6 0Z" '+pen+'/>',
+    fan:'<circle r="5" '+pen+'/><path d="M0 0q-3-4 0-4.5M0 0q4 1.5 3.5 4M0 0q-2 3.5-4 1.5" '+pen+'/>',
+    rack:'<path d="M-4-5.5h8v11h-8zM-4-2h8M-4 1.5h8" '+pen+'/>',
+    box:'<path d="M-5-2.5h10v7h-10zM-5-2.5l1.5-2.5h7l1.5 2.5M-1-2.5v2h2v-2" '+pen+'/>',
+    gpu:'<path d="M-5.5-3.5h11v7h-11z" '+pen+'/><circle cx="-2" r="1.8" '+pen+'/><circle cx="2.5" r="1.8" '+pen+'/>',
+    liquid:'<path d="M0-5.5q5 5.5 0 10q-5-4.5 0-10" '+pen+'/>',
+    cluster:'<path d="M-5-5h4v4h-4zM1-5h4v4h-4zM-5 1h4v4h-4zM1 1h4v4h-4z" '+pen+'/>',
+    mainframe:'<path d="M-3.5-6h7v12h-7zM-1.5-3.5h3M-1.5-.5h3M-1.5 2.5h3" '+pen+'/>',
+    prep:'<path d="M-3-5h6M-3 5h6M-2.2-5q0 3.5 2.2 5q2.2 1.5 2.2 5M2.2-5q0 3.5-2.2 5q-2.2 1.5-2.2 5" '+pen+'/>',
+    power:'<path d="M1-5.5l-4.5 6.5h3.5l-1 5 4.5-6.5h-3.5z" '+pen+'/>',
+    staff:'<circle cy="-2.5" r="2.4" '+pen+'/><path d="M-4.5 5q0-4 4.5-4t4.5 4" '+pen+'/>',
+    pause:'<path d="M-2-4v8M2-4v8" '+pen+'/>',
+    check:'<path d="M-4.5 0l3 3 6-6.5" fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  };
+  // The icon a paused job's tag shows: what stopped it.
+  const reasonGlyph={heat:'heat',power:'power',machine:'box',staff:'staff'};
+
+  // Whether a waiting customer can be taken now, has to wait, or needs the player to fix
+  // something, from the economy's quote (customerQuote). The economy already separates the two:
+  // busy (both job slots used) and capacity (too little share free) clear on their own when a
+  // job finishes; every other blocker or condition needs the player. Fixes come first, in the
+  // order the player would deal with them; the label lists every cause.
+  const FIX_ORDER=['machine','staff','power','heat','income','perk'], WAIT_ORDER=['busy','capacity'];
+  function ticketStatus(quote) {
+    if(!quote) return {ready:'ok',reason:null,fixes:[],waits:[]};
+    const kinds=new Set([...(quote.blockers||[]),...(quote.conditions||[])].map(gap=>gap.kind));
+    const fixes=FIX_ORDER.filter(kind=>kinds.has(kind)), waits=WAIT_ORDER.filter(kind=>kinds.has(kind));
+    return {ready:fixes.length?'fix':waits.length?'wait':'ok',reason:fixes[0]||waits[0]||null,fixes,waits};
+  }
+  // The badge on a fix: what to fix. A missing machine shows a box, as on a paused job's tag.
+  const fixGlyph={machine:'box',staff:'staff',power:'power',heat:'heat',income:'box',perk:'pause'};
 
   const studios = {
     basement: { draw: basement, rug: ['#916c69', '#c49b85'] },
@@ -755,10 +894,131 @@
     return points(corners.map(p=>p.map(round)));
   }
 
-  function studio(loc, decor){
+  // Where walk-in customers come in and wait. Each studio gets a doorway, three
+  // queue spots on open floor, and a reception spot where the Manager greets new arrivals.
+  // tests/customers-room.test.js checks that every spot stays free and reachable with any
+  // equipment the studio can hold, with all three customers waiting.
+  const customerSpots={
+    basement:{door:[12,46],entry:{v:64,width:36,height:72},queue:[[291,69],[309,51],[321,27]],reception:[297,123]},
+    warehouse:{door:[12,42],entry:{v:84,width:60,height:82},queue:[[291,69],[309,51],[321,27]],reception:[297,123]},
+    office:{door:[9,33],entry:{v:55,width:44,height:76},queue:[[279,57],[297,39],[321,21]],reception:[303,117]},
+    mall:{door:[15,51],entry:{v:80,width:58,height:74},queue:[[279,57],[297,39],[321,21]],reception:[303,117]},
+    penthouse:{door:[9,45],entry:{v:70,width:50,height:81},queue:[[249,201],[273,195],[309,177]],reception:[321,273]},
+    dam:{door:[9,45],entry:{v:65,width:40,height:64},queue:[[249,201],[273,195],[309,177]],reception:[321,273]},
+    bunker:{door:[51,21],entry:{u:31,width:106,height:110},queue:[[249,201],[273,195],[309,177]],reception:[321,273]},
+    orbital:{door:[9,183],entry:{v:199,width:62,height:106},queue:[[291,219],[315,183],[321,159]],reception:[243,207]},
+    volcano:{door:[9,39],entry:{v:63,width:48,height:85},queue:[[39,93],[39,63],[39,33]],reception:[105,111]},
+  };
+
+  // Openings are painted into the cached room backdrop, below the people and equipment.
+  // Use the same wall projection as the studio art and put the threshold under the arrival.
+  const studioDoors={
+    office(w,h) {
+      // Lit hallway, open oak door with ribbed glass and a brass lever.
+      return rect(-3,-4,w+6,h+4,'#725959')+rect(0,0,w,h,'#867065')
+        +rect(5,4,w-10,h-7,'#d5ae8b')+rect(10,9,18,42,'#bd9278')
+        +traced('M0 68l18-11h22v19H0Z','#98745f','none')
+        +traced('M28 6l14-6v75l-14-7Z','#a47761','#705557',1.4)
+        +traced('M31 13l8-3v29l-8 1Z','#aec3b2','#634e50',1.2)
+        +range(3,i=>line(32+i*2,15,32+i*2,36,'#deccaf',.7))
+        +line(30,46,35,45,'#e4bd7b',2)+rect(-5,-6,w+10,3,'#d2a785',1);
+    },
+    mall(w,h) {
+      // A pair of automatic glass panels, parted onto the tiled shopping arcade.
+      return rect(-3,-3,w+6,h+3,'#655b70',2)+rect(0,0,w,h,'#ddc1ad')
+        +rect(6,12,w-12,34,'#8b8489')+rect(11,18,15,22,'#d2a89b')+rect(32,18,12,22,'#accaac')
+        +traced('M0 57h58v17H0Z','#af9990','none')+line(16,73,24,56,'#e0c8ac')+line(43,73,34,56,'#e0c8ac')
+        +rect(0,8,11,h-8,'#99b5b6')+rect(w-11,8,11,h-8,'#99b5b6')
+        +line(10,9,10,h-1,'#617b82',2)+line(w-10,9,w-10,h-1,'#617b82',2)
+        +line(2,27,8,19,'#e5dec9',1.6)+line(w-8,35,w-2,27,'#e5dec9',1.6)
+        +rect(-3,-3,w+6,9,'#bd7683',2)+rect(w/2-3,1,6,2,'#594755',1);
+    },
+    penthouse(w,h) {
+      // An open brass-framed terrace door with dusk reflected in the sliding glass.
+      return rect(-3,-3,w+6,h+3,'#926e68')+rect(0,0,w,h,'url(#room-penthouse-dusk)')
+        +traced('M0 43h7v-7h7v10h7V30h10v13h8v-6h11v32H0Z','#8d8595','none')
+        +traced('M0 58h50v23H0Z','#b59681','none')+line(1,57,w-1,57,'#e4bd93',2)
+        +range(4,i=>line(5+i*13,57,5+i*13,68,'#8b726d',1.5))
+        +rect(w-14,0,14,h,'#c4a9a4')+rect(w-13,3,10,h-7,'#ac9aa8')
+        +line(w-12,24,w-4,13,'#efd4bd',1.7)+line(w-16,0,w-16,h,'#efd0a0',2)
+        +rect(-3,-3,w+6,3,'#efd1a5')+rect(-3,h-2,w+6,2,'#e4bd91');
+    },
+    dam(w,h) {
+      // Raised watertight hatch, riveted coaming and a pipe-gallery ladder beyond.
+      return rect(-4,-4,w+8,h+4,'#455d61',5)+rect(-1,-1,w+2,h+1,'#a6af92',4)
+        +rect(2,2,w-4,h-2,'#3a5659',3)+rect(7,8,w-14,h-10,'#567478')
+        +line(13,15,13,h-5,'#abae83',2)+line(26,15,26,h-5,'#abae83',2)
+        +range(5,i=>line(13,21+i*7,26,21+i*7,'#c9c29b',1.6))
+        +traced('M3 8l6 5v43l-6 5Z','#819687','#4c6664',1)
+        +range(3,i=>ellipse(-2,8+i*20,1,1,'#d3cba1')+ellipse(w+2,8+i*20,1,1,'#d3cba1'));
+    },
+    bunker(w,h) {
+      // The existing vault has slid to the right, leaving the lit passage on its left.
+      return rect(-3,-5,w+6,h+5,'#404f50',5)+rect(0,0,w,h,'#889682',4)
+        +rect(4,4,45,h-4,'#374849',3)+rect(10,12,29,h-19,'#54685d',2)
+        +rect(15,19,18,61,'#42534e',2)+rect(13,14,22,3,'#d1bf89',1)
+        +rect(50,2,w-52,h-2,'#687b67',4)+rect(55,7,w-62,h-12,'#84917a',4)
+        +rect(60,12,w-72,h-22,'#647762',3)+ellipse(78,55,14,14,'#43574f')
+        +ellipse(78,55,10.5,10.5,'#a0ab92')+ellipse(78,55,7,7,'#617464')
+        +range(4,i=>group(line(78,46,78,64,'#c3c7a9',1.5),'rotate('+(i*45)+' 78 55)'))
+        +[18,49,86].map(y=>rect(w-9,y,10,5,'#aab29b',1)).join('');
+    },
+    orbital(w,h) {
+      // An open pressure lock, concentric seals and lights along the docking passage.
+      const opening='M12 0h38l12 13v93H0V14Z';
+      return traced(opening,'#aebdbd','#637688',4)
+        +traced('M14 7h32l10 11v88H6V19Z','#354858','#dbe0ca',2)
+        +traced('M19 17h23l7 9v66H13V27Z','#647d87','#879d9e',2)
+        +traced('M23 26h14l6 9v43H18V35Z','#344a5a','#9ab6b1',1.4)
+        +[21,43,65].map(y=>rect(7,y,3,9,'#c7e5c9',1)+rect(w-10,y,3,9,'#c7e5c9',1)).join('')
+        +traced('M8 103l11-18h24l11 18Z','#889a9c','none')+line(11,h-5,w-11,h-5,'#dce0c9',2);
+    },
+    volcano(w,h) {
+      // The mine lift waits at its landing. Two suspension cables run over the sheaves.
+      return rect(-3,-3,w+6,h+3,'#493d4c')+rect(0,0,w,h,'#5f4550')
+        +rect(4,13,w-8,h-15,'#3e3845')+traced('M5 52l8-11 5 6 11-16 11 14v27H5Z','#91595a','none')
+        +traced('M5 61l14-6 9 3 15-9','none','#eea070',2.2)
+        +[8,w-8].map(x=>line(x,-8,x,h-8,'#c2a48d',1.4)+ellipse(x,2,4,4,'#776675')+ellipse(x,2,1.8,1.8,'#ccb398')).join('')
+        +rect(2,18,w-4,4,'#b39b86')+rect(3,21,3,h-25,'#8f7c77')+rect(w-6,21,3,h-25,'#8f7c77')
+        +line(4,48,14,48,'#cdab82',3)+line(w-15,48,w-5,48,'#cdab82',3)
+        +rect(1,h-7,w-2,7,'#b59373')+range(5,i=>line(4+i*8,h-6,8+i*8,h-2,'#52444c',2));
+    },
+  };
+  function studioEntrance(loc,entry) {
+    const {u,v,width:w,height:h}=entry, front=u!==undefined;
+    const mat=front ? tile(u+2,0,w-4,24,.35,'#6c665e')+tile(u+2,21,w-4,2,.4,'#cfb795')
+      : tile(0,v-w+2,18,w-4,.35,'#686969')+tile(15,v-w+2,2,w-4,.4,'#c8b59a');
+    return '<g data-customer-entrance="'+loc+'">'+mat+
+      face(front?'front':'side',u||0,v||0,h,studioDoors[loc](w,h))+'</g>';
+  }
+  function entrance(loc){
+    const {entry}=customerSpots[loc];
+    if(studioDoors[loc]) return studioEntrance(loc,entry);
+    const {v,width:w,height:h}=entry;
+    if(loc==='basement'){
+      // An open cellar door with the stairs climbing toward the warm light of the house.
+      let stairs='';
+      for(let i=0;i<5;i++) stairs+=rect(2,h-12-i*12,w-4,3,i<2?'#7e6560':'#a48270')+rect(2,h-9-i*12,w-4,9,i<2?'#46393f':'#5c4a4b');
+      return tile(2,v-34,15,32,.35,'#6e4f4b')+tile(4,v-32,11,28,.4,'#8d6a5c')
+        +face('side',0,v,h,rect(-3,-3,w+6,h+3,'#6b5256',2)+rect(0,0,w,h,'#3b3040')+stairs
+          +rect(0,0,w,26,'#f3c98a2e')+rect(w+3,1,7,h-1,'#a7785f',1)+rect(w+4,h/2,2,4,'#e7c27c',1));
+    }
+    // A roller door, two thirds up, with the yard and the afternoon outside.
+    let slats='';
+    for(let y=2;y<h*.42;y+=4) slats+=rect(0,y,w,1,'#62808f');
+    let stripe='';
+    for(let x=0;x<w;x+=8) stripe+=traced('M'+x+' '+(h*.42+4)+'l4-4h4l-4 4z','#3e3a3c','none');
+    return tile(3,v-w+2,13,w-4,.3,'#5f7276')+tile(3,v-w+2,13,1.5,.35,'#e2b84f')+tile(3,v-3.5,13,1.5,.35,'#e2b84f')
+      +face('side',0,v,h,rect(-5,-9,w+10,h+9,'#40576b',2)+rect(0,0,w,h,'#d7e6e2')+rect(0,h*.62,w,h*.38,'#a8b79c')
+        +rect(0,h*.62,w,2,'#879a85')+rect(6,h*.5,12,h*.12,'#c3cfc4')+rect(0,0,w,h*.42,'#86a1ad')+slats
+        +rect(0,h*.42,w,4,'#e2b84f')+stripe+rect(-6,-11,w+12,8,'#5f7a8c',3));
+  }
+
+  function studio(loc, decor, customers=false){
     const {draw, rug} = studios[loc];
     const fittings = roomFittings[loc];
-    let art = shell(loc) + draw();
+    let art = shell(loc) + draw(customers);
+    if (customers && customerSpots[loc]) art += entrance(loc);
     if (decor.window) art += decorLayer(loc,'window',decor.window,landscape(loc,decor.window));
     if (decor.poster) art += decorLayer(loc,'poster',decor.poster,posterAt(loc,decor.poster));
     if (decor.shelf) {
@@ -781,7 +1041,10 @@
     return art;
   }
   const spriteArt={laptop,tower,rack,gpu,cluster,mainframe,exascale,fan,ac,liquid,
-    sibling:()=>worker('sibling'),sysadmin:()=>worker('sysadmin'),manager:()=>worker('manager')};
+    sibling:()=>worker('sibling'),sysadmin:()=>worker('sysadmin'),manager:()=>worker('manager'),
+    'sibling-type':()=>worker('sibling','type'),
+    'sysadmin-walk1':()=>worker('sysadmin','walk1'),'sysadmin-walk2':()=>worker('sysadmin','walk2'),'sysadmin-work':()=>worker('sysadmin','work'),
+    'manager-walk1':()=>worker('manager','walk1'),'manager-walk2':()=>worker('manager','walk2'),'manager-work':()=>worker('manager','work')};
   // Coordinates are permanent parking spots. New purchases never shuffle another stack.
   const slots={
     ac:[[4,178,83]],rack:[[79,27],[116,27]],gpu:[[125,83],[171,83]],
@@ -789,13 +1052,20 @@
     sysadmin:[[175,134]],sibling:[[97,222]],liquid:[[271,141]],manager:[[227,224]],
     laptop:[[58,185,37],[89,185,37],[118,185,37]],tower:[[160,205],[182,205]],fan:[[27,253],[55,253]],
   };
+  // Indicator lights and the fan rotor, relative to a model's first slot: [u, v, height].
+  const indicatorPositions={rack:[22,28,57],cluster:[7,31,58],mainframe:[15,31,12],exascale:[37,17,49],tower:[12,25,15],laptop:[6,4,12],gpu:[8,24,7],fan:[11,11.2,14]};
+  // Floor area each model covers from its slot, as [along u, along v].
+  const footprints={laptop:[26,15],tower:[17,25],rack:[30,28],gpu:[42,24],cluster:[40,31],mainframe:[34,34],exascale:[48,28],fan:[22,11],liquid:[26,29]};
+  // Customer sprites are made on first use: most rooms never show most of the ten looks.
+  const visitorPoses=['idle','walk1','walk2','work'];
+  function spriteImage(id,draw){
+    const art='<svg xmlns="'+svgNS+'" viewBox="-30 -85 82 122"><defs>'+screenGradient+'</defs>'+draw()+'</svg>';
+    return '<image id="doll-'+id+'" x="-30" y="-85" width="82" height="122" href="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(art)+'"/>';
+  }
   function defs(withSprites){
     // <use> retains individual slot positions and quantities. A shared SVG image per
     // model lets the browser cache its fine detail across instances and HUD updates.
-    const sprites=withSprites?Object.entries(spriteArt).map(([id,draw])=>{
-      const art='<svg xmlns="'+svgNS+'" viewBox="-30 -85 82 122"><defs>'+screenGradient+'</defs>'+draw()+'</svg>';
-      return '<image id="doll-'+id+'" x="-30" y="-85" width="82" height="122" href="data:image/svg+xml;charset=utf-8,'+encodeURIComponent(art)+'"/>';
-    }).join(''):'';
+    const sprites=withSprites?Object.entries(spriteArt).map(([id,draw])=>spriteImage(id,draw)).join(''):'';
     return '<defs>'+sprites+
       '<linearGradient id="room-penthouse-dusk" x2="0" y2="1"><stop stop-color="#b7abb9"/><stop offset=".65" stop-color="#ecc5a7"/><stop offset="1" stop-color="#dfa485"/></linearGradient>'+
       '<linearGradient id="room-lava-sky" x2="0" y2="1"><stop stop-color="#735669"/><stop offset=".7" stop-color="#dc916e"/><stop offset="1" stop-color="#f2bc86"/></linearGradient>'+
@@ -846,6 +1116,572 @@
     },true);
   }
 
+  // ---------------------------------------------------------------------------
+  // Staff on the floor. The crew only acts out what the game has already done:
+  // new equipment that a purchase put in the room, or the Sysadmin keeping an eye
+  // on a warm room while it is switched on. It never changes the economy or the save.
+  // Positions use the same floor units (u, v) as the parking slots above.
+  // ---------------------------------------------------------------------------
+  const CREW={
+    speed:55,            // floor units per second (about 3 s across the room)
+    stepMs:190,          // one stride frame
+    frameMs:40,          // walkers move at most this often (25 steps a second)
+    installMs:1700, inspectMs:2600,
+    greetMs:1900, handoverMs:1300, checkMs:1200, setupMaxMs:8000,
+    inspectEveryMs:26000,// a warm room gets at most one heat check this often
+    staleMs:12000,       // events older than this are not acted out (no replay of away time)
+    maxQueue:3, maxWalkers:3,
+    cell:6, reach:7,     // path grid and a worker's clearance around furniture
+  };
+  // Little Sibling stays at the bench: their jobs keep running, so they keep typing.
+  const crewRoles=['sysadmin','manager'];
+  // Who sets up equipment the player bought. Staff purchases are credited to the buyer.
+  const installers={cooler:['sysadmin','manager'],machine:['manager','sysadmin']};
+  // Heights let a worker stay out of places where a baked prop would have to cover them.
+  const equipmentHeight={tower:30,rack:58,gpu:32,cluster:62,mainframe:78,exascale:80,fan:24,liquid:44};
+  // [u, v, width, depth, height] of floor-standing props baked into each studio.
+  const furniture={
+    common:[[54,174,94,40,37]],
+    basement:[[7,169,37,43,46],[11,224,24,22,31],[283,8,28,20,84],[275,210,29,30,36],[296,243,16,17,12]],
+    warehouse:[[2,130,28,75,112],[2,208,28,76,112],[276,219,30,42,20]],
+    office:[[12,170,44,37,37],[8,221,18,18,40]],
+    mall:[[3,161,40,83,63],[8,255,20,20,30],[294,239,18,19,12]],
+    dam:[[0,168,30,26,26],[0,216,30,26,26]],
+    penthouse:[[7,183,27,58,31],[8,253,22,22,40]],
+    bunker:[[8,174,21,74,19]],
+    orbital:[],
+    volcano:[[3,95,14,138,97],[264,212,38,28,32],[6,244,24,18,30]],
+  };
+  const officePlant=[285,224,20,20,36], decorPlant=[290,255,22,22,36];
+  const workerBox={left:-12,right:12,top:-42,bottom:2}; // screen extent around the feet
+
+  function screenBox([u,v,w,d,h],base=0) {
+    let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity;
+    for(const [a,b] of [[u,v],[u+w,v],[u,v+d],[u+w,v+d]]) for(const z of [base,base+h]) {
+      const [x,y]=floorPoint(a,b,z);
+      left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+    }
+    return {left,right,top,bottom};
+  }
+  const overlaps=(a,b)=>a.left<b.right-1 && b.left<a.right-1 && a.top<b.bottom-1 && b.top<a.bottom-1;
+  function workerRect(u,v) {
+    const [x,y]=floorPoint(u,v);
+    return {left:x+workerBox.left,right:x+workerBox.right,top:y+workerBox.top,bottom:y+workerBox.bottom};
+  }
+  // Floor cells a worker may stand on. `baked` props are painted into the scenery
+  // image, so a worker must never stand where one of them would have to cover them.
+  // `solid` boxes (equipment, other staff) only need clearance: walkers are depth-sorted
+  // among them. `onTop` rectangles are HTML accents painted above the whole picture,
+  // such as the fan rotor and indicator lights.
+  function floorGrid(baked,solid=[],onTop=[]) {
+    const {cell,reach}=CREW, cols=Math.ceil(width/cell), rows=Math.ceil(depth/cell);
+    const shapes=[...baked.map(box=>({box,screen:screenBox(box)})),...solid.map(box=>({box,screen:null}))];
+    const blocked=new Uint8Array(cols*rows);
+    for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) {
+      const u=(c+.5)*cell, v=(r+.5)*cell;
+      let stop=u<reach || v<reach || u>width-reach || v>depth-reach;
+      const body=stop?null:workerRect(u,v);
+      for(const {box:[bu,bv,bw,bd],screen} of stop?[]:shapes) {
+        const inside=u>bu-reach && u<bu+bw+reach && v>bv-reach && v<bv+bd+reach;
+        const behind=u<bu+bw && v<bv+bd;
+        if(inside || (screen && behind && overlaps(body,screen))) { stop=true; break; }
+      }
+      if(!stop) stop=onTop.some(rect=>overlaps(body,rect));
+      blocked[r*cols+c]=stop?1:0;
+    }
+    return {cols,rows,cell,blocked};
+  }
+  const cellOf=(grid,u,v)=>{
+    const c=Math.min(grid.cols-1,Math.max(0,Math.floor(u/grid.cell))), r=Math.min(grid.rows-1,Math.max(0,Math.floor(v/grid.cell)));
+    return r*grid.cols+c;
+  };
+  const centerOf=(grid,i)=>[(i%grid.cols+.5)*grid.cell,(Math.floor(i/grid.cols)+.5)*grid.cell];
+  // The free cell nearest to a point, by breadth-first search over the grid.
+  function nearestFree(grid,u,v) {
+    const start=cellOf(grid,u,v);
+    if(!grid.blocked[start]) return start;
+    const seen=new Uint8Array(grid.blocked.length), queue=[start];
+    seen[start]=1;
+    for(let k=0;k<queue.length;k++) {
+      const i=queue[k], c=i%grid.cols, r=(i-c)/grid.cols;
+      for(const [dc,dr] of [[1,0],[-1,0],[0,1],[0,-1]]) {
+        const cc=c+dc, rr=r+dr, j=rr*grid.cols+cc;
+        if(cc<0||rr<0||cc>=grid.cols||rr>=grid.rows||seen[j]) continue;
+        if(!grid.blocked[j]) return j;
+        seen[j]=1;queue.push(j);
+      }
+    }
+    return -1;
+  }
+  function clearLine(grid,[u0,v0],[u1,v1]) {
+    const n=Math.ceil(Math.hypot(u1-u0,v1-v0)/(grid.cell/3));
+    // Keep a one-unit margin, so a straight walk never grazes the corner of a blocked cell.
+    for(let k=1;k<n;k++) {
+      const u=u0+(u1-u0)*k/n, v=v0+(v1-v0)*k/n;
+      if(grid.blocked[cellOf(grid,u-1,v-1)]||grid.blocked[cellOf(grid,u+1,v-1)]
+        ||grid.blocked[cellOf(grid,u-1,v+1)]||grid.blocked[cellOf(grid,u+1,v+1)]) return false;
+    }
+    return true;
+  }
+  // A* over the free cells (8 directions, no corner cutting), then a forward pass drops
+  // the corners that a straight walk can skip. Returns floor points from `from` to the goal cell.
+  function findPath(grid,from,to) {
+    const start=nearestFree(grid,...from), goal=nearestFree(grid,...to);
+    if(start<0||goal<0) return null;
+    const {cols,rows,blocked}=grid, n=blocked.length;
+    const cost=new Float64Array(n).fill(Infinity), parent=new Int32Array(n).fill(-1), closed=new Uint8Array(n);
+    const gc=goal%cols, gr=(goal-gc)/cols;
+    const guess=i=>{const c=i%cols, a=Math.abs(c-gc), b=Math.abs((i-c)/cols-gr);return a>b?a+.414*b:b+.414*a;};
+    // Binary heap of cell indices ordered by estimated total cost.
+    const heap=[], score=new Float64Array(n);
+    const push=i=>{heap.push(i);let k=heap.length-1;while(k){const p=(k-1)>>1;if(score[heap[p]]<=score[i])break;heap[k]=heap[p];k=p;}heap[k]=i;};
+    const pop=()=>{const top=heap[0],last=heap.pop();if(heap.length){let k=0;for(;;){const a=2*k+1,b=a+1;let m=a;
+      if(a>=heap.length)break;if(b<heap.length&&score[heap[b]]<score[heap[a]])m=b;if(score[heap[m]]>=score[last])break;heap[k]=heap[m];k=m;}heap[k]=last;}return top;};
+    cost[start]=0;score[start]=guess(start);push(start);
+    while(heap.length) {
+      const i=pop();
+      if(closed[i]) continue;
+      if(i===goal) break;
+      closed[i]=1;
+      const c=i%cols, r=(i-c)/cols;
+      for(let dr=-1;dr<=1;dr++) for(let dc=-1;dc<=1;dc++) {
+        if(!dr&&!dc) continue;
+        const cc=c+dc, rr=r+dr;
+        if(cc<0||rr<0||cc>=cols||rr>=rows) continue;
+        const j=rr*cols+cc;
+        if(blocked[j]||closed[j]) continue;
+        if(dr&&dc&&(blocked[r*cols+cc]||blocked[rr*cols+c])) continue;
+        const next=cost[i]+(dr&&dc?1.414:1);
+        if(next<cost[j]){cost[j]=next;parent[j]=i;score[j]=next+guess(j);push(j);}
+      }
+    }
+    if(start!==goal && parent[goal]<0) return null;
+    const cells=[];
+    for(let i=goal;i>=0;i=i===start?-1:parent[i]) cells.push(centerOf(grid,i));
+    cells.reverse();
+    const points=[blocked[cellOf(grid,...from)]?cells[0]:from.slice(0,2)];
+    for(let k=1;k<cells.length;k++) {
+      if(k===cells.length-1 || !clearLine(grid,points[points.length-1],cells[k+1])) points.push(cells[k]);
+    }
+    if(points.length===1) points.push(cells[cells.length-1]);
+    return points;
+  }
+  // Both banks use the same five-case drawing. Its feet extend three units left
+  // and one unit behind the drawing origin; crew paths and depth sorting use those bounds.
+  const towerBankSites = [slots.tower[0], [220,184]].map(([u,v]) => {
+    const floor = [u-3,v-1,49,27];
+    const [left,back,w,d] = floor;
+    return { point: floorPoint(u,v), floor, box: {u:left,v:back,w,d,screen:screenBox([...floor,64])} };
+  });
+  function serviceFootprint(id,index,bankCount) {
+    if(id==='tower' && bankCount) return towerBankSites[Math.min(index,bankCount-1)].floor;
+    const [u,v]=slots[id][Math.min(index,slots[id].length-1)];
+    return [u,v,...(footprints[id]||[0,0])];
+  }
+  // Where a worker stands to tend one unit: in front of it, or beside a box fan so the
+  // rotor accent (painted above the picture) never covers them.
+  function serviceSpot(id,index,bankCount=0) {
+    const [u,v,w,d]=serviceFootprint(id,index,bankCount);
+    if(id==='ac') return [u+44,v+48];
+    if(id==='laptop') return [u+13,v+40];
+    if(id==='fan') return [u+w+9,v+d/2];
+    return [u+w/2,v+d+9];
+  }
+  // The floor box and screen extent of one placed unit or standing worker, for depth sorting.
+  function unitBox(id,u,v) {
+    let box=[u-6,v-4,12,8], height=40, base=0;
+    if(footprints[id]) { box=[u,v,...footprints[id]]; height=equipmentHeight[id]||14; }
+    if(id==='laptop') base=37;
+    if(id==='ac') { box=[0,v-6,8,14]; base=70; height=30; }
+    return {u:box[0],v:box[1],w:box[2],d:box[3],screen:screenBox([...box,height],base)};
+  }
+  const pathLength=points=>points.reduce((sum,p,i)=>i?sum+Math.hypot(p[0]-points[i-1][0],p[1]-points[i-1][1]):0,0);
+
+  // The crew's state machine. sync() reads the room after each render, credit() names
+  // the staff member who bought something, step() advances the walkers. Each worker
+  // is idle at their post, walking to a unit, working at it, or walking back.
+  // Walk-in customers are actors of the same machine: they walk from the door to a queue
+  // spot (their post), wait there, hand over their job if it is accepted, and walk out.
+  // Everything they do follows a change in the read-only `customers` view.
+  const visitorTasks=new Set(['greet','setup','collect']);
+  // The machine a customer job is shown on: the type it needs, else the biggest one in the
+  // room. Jobs rent a share of every machine, so this is where the job's tag sits and where
+  // the crew sets it up, not a claim that those units alone do the work.
+  const anchorOrder=['exascale','mainframe','cluster','gpu','rack','tower','laptop'];
+  function jobAnchor(job,counts) {
+    if(job.machine && (counts[job.machine]||0)>0 && slots[job.machine]) return job.machine;
+    return anchorOrder.find(id=>(counts[id]||0)>0)||null;
+  }
+  // Clutter cartons that appear with the room's stage. Customers keep clear of them always.
+  const stageClutter=[[10,84,20,22,26]];
+  function createCrew({heatOf=()=>0}={}) {
+    const actors=new Map(), credits=new Map(), grids=new Map(), pendingCollections=new Map();
+    let location=null, counts={}, view=null, last=0, floorPlan='', hasCustomerView=false, jobs=new Map();
+    const home=role=>slots[role][0].slice(0,2);
+    const postOf=actor=>actor.post||home(actor.role);
+    const staffActors=()=>[...actors.values()].filter(a=>!a.visitor);
+    function reset(now) {
+      for(const [key,actor] of actors) {
+        if(actor.visitor) { actors.delete(key); continue; }
+        Object.assign(actor,{state:'idle',task:null,path:null,queue:[],lastBusy:now,u:home(actor.role)[0],v:home(actor.role)[1]});
+      }
+      credits.clear(); pendingCollections.clear();
+      hasCustomerView=false;
+    }
+    function sync(next,now) {
+      const all={...next.machines,...next.coolers};
+      const moved=location!==next.location;
+      view=next;
+      for(const role of crewRoles) {
+        if(next.staff[role]>0 && !actors.has(role)) {
+          const [u,v]=home(role);
+          actors.set(role,{role,u,v,state:'idle',task:null,path:null,queue:[],lastBusy:now,facing:1,walked:0});
+        } else if(!(next.staff[role]>0)) actors.delete(role);
+      }
+      if(moved) { location=next.location; counts=all; grids.clear(); floorPlan=''; reset(now); syncCustomers(next.customers,now); return; }
+      for(const [id,n] of Object.entries(all)) {
+        const before=counts[id]||0;
+        if(n<=before || !slots[id]) continue;
+        const kind=id in next.coolers?'cooler':'machine';
+        const credited=credits.get(kind+':'+id);
+        credits.delete(kind+':'+id);
+        const role=[credited,...installers[kind]].find(r=>r && actors.has(r));
+        if(role) enqueue(role,{kind:'install',id,index:Math.min(n,slots[id].length)-1,at:now});
+      }
+      counts=all;
+      syncCustomers(next.customers,now);
+      // Paths are planned on a cached grid until the floor plan changes.
+      const plan=Object.entries(all).filter(([id,n])=>n>0 && slots[id]).map(([id,n])=>id+Math.min(n,slots[id].length))
+        .concat(next.towerBankCount||0,['sibling',...crewRoles].filter(role=>next.staff[role]>0),next.plant?'plant':'',occupied().join('q')).join();
+      if(plan!==floorPlan) { grids.clear(); floorPlan=plan; }
+      const watcher=actors.get('sysadmin');
+      if(watcher && next.sysadminEnabled && next.heat!=='cool' && watcher.state==='idle' && !watcher.queue.length
+        && now-watcher.lastBusy>=CREW.inspectEveryMs) {
+        const hottest=Object.keys(next.machines).filter(id=>next.machines[id]>0 && footprints[id] && id!=='laptop')
+          .sort((a,b)=>next.machines[b]*heatOf(b)-next.machines[a]*heatOf(a))[0];
+        if(hottest) enqueue('sysadmin',{kind:'inspect',id:hottest,index:0,at:now});
+      }
+    }
+    // Queue spots taken by a customer, waiting or on the way.
+    const occupied=()=>[...actors.values()].filter(a=>a.visitor).map(a=>a.spot).sort();
+    const outside=()=>[...actors.values()].filter(a=>a.state!=='idle').length;
+    function addVisitor(t,now,walkIn) {
+      const spots=customerSpots[location], taken=occupied();
+      const spot=spots.queue.findIndex((_,i)=>!taken.includes(i));
+      if(spot<0) return null;
+      const post=spots.queue[spot].slice(), key='v'+t.id;
+      const actor={role:'visitor',visitor:true,key,ticket:t.id,look:t.type,ready:t.ready,spot,post,u:post[0],v:post[1],
+        state:'idle',task:null,path:null,queue:[],lastBusy:now,facing:-1,walked:0,since:now};
+      actors.set(key,actor);
+      grids.clear(); // This spot now blocks the routes of the other workers and visitors.
+      if(walkIn && outside()<CREW.maxWalkers) {
+        [actor.u,actor.v]=spots.door;
+        if(head(actor,post)) { actor.path[actor.path.length-1]=post.slice(); actor.length=pathLength(actor.path); actor.state='return'; }
+        else [actor.u,actor.v]=post;
+      }
+      return actor;
+    }
+    function syncCustomers(c,now) {
+      const spots=customerSpots[location];
+      if(!c) {
+        // Switched off: everyone leaves at once and nothing is acted out.
+        for(const [key,actor] of actors) if(actor.visitor) actors.delete(key);
+        for(const actor of staffActors()) actor.queue=actor.queue.filter(t=>!visitorTasks.has(t.kind));
+        hasCustomerView=false; jobs=new Map(); pendingCollections.clear();
+        return;
+      }
+      // The first view after a load, a move or switching on shows the room as it is now.
+      const fresh=!hasCustomerView;
+      const waiting=new Map(c.waiting.map(t=>[t.id,t]));
+      const live=new Map(c.jobs.map(j=>[j.id,j]));
+      if(spots) {
+        for(const t of c.waiting) {
+          const key='v'+t.id, known=actors.get(key);
+          if(known) { known.ready=t.ready; continue; }
+          const actor=addVisitor(t,now,!fresh);
+          if(actor && !fresh && actors.has('manager')) enqueue('manager',{kind:'greet',ticket:t.id,spot:actor.spot,at:now});
+        }
+        for(const actor of [...actors.values()]) {
+          if(!actor.visitor || waiting.has(actor.ticket) || actor.leaving) continue;
+          actor.leaving=true;
+          if(fresh) { actors.delete(actor.key); continue; }
+          // Accepted: hand the job over at the counter, then go. Declined or replaced: just go.
+          if(live.has(actor.ticket)) actor.queue.push({kind:'handover',at:now});
+          actor.queue.push({kind:'leave',at:now});
+        }
+      }
+      // Start setup when the economy assigns the employee, including a previously queued job. Little
+      // Sibling's jobs and jobs with nobody to set them up show their prep on the job tag only.
+      for(const job of c.jobs) {
+        const previous=jobs.get(job.id);
+        if(fresh || (previous && previous.queuedBehind==null) || job.queuedBehind!=null || job.phase!=='prep' || !actors.has(job.crew)) continue;
+        const id=jobAnchor(job,counts);
+        if(id) enqueue(job.crew,{kind:'setup',id,index:0,job:job.id,at:now,endsAt:now+Math.max(0,job.prepLeft)*1000});
+      }
+      hasCustomerView=true;
+      jobs=live;
+      for(const [id,at] of pendingCollections) {
+        if(!live.has(id) || now-at>CREW.staleMs || startCollection(live.get(id),now)) pendingCollections.delete(id);
+      }
+    }
+    function enqueue(role,task) {
+      const queue=actors.get(role).queue;
+      const same=queue.findIndex(t=>t.kind===task.kind && t.id===task.id && t.index===task.index && t.ticket===task.ticket && t.job===task.job);
+      if(same>=0) queue.splice(same,1);
+      // Installs keep priority over customer tasks; a full queue drops a customer task first.
+      const firstCustomer=queue.findIndex(t=>visitorTasks.has(t.kind));
+      if(task.kind==='install' && firstCustomer>=0) queue.splice(firstCustomer,0,task);
+      else queue.push(task);
+      if(queue.length>CREW.maxQueue) {
+        const drop=queue.findIndex(t=>visitorTasks.has(t.kind) && t!==task);
+        queue.splice(drop>=0?drop:0,1);
+      }
+    }
+    function credit(role,kind,id) { if(kind==='machine'||kind==='cooler') credits.set(kind+':'+id,role); }
+    // One grid per walker: staff keep clear of the other staff posts and the waiting customers,
+    // and a customer keeps clear of the staff posts and the other queue spots.
+    function gridFor(key) {
+      if(!grids.has(key)) {
+        const forVisitor=key.startsWith('visitor');
+        const baked=[...furniture.common,...(furniture[location]||[]),...(forVisitor?stageClutter:[])], solid=[], onTop=[];
+        if(view.plant) baked.push(decorPlant);
+        else if(location==='office') baked.push(officePlant);
+        for(const [id,n] of Object.entries(counts)) {
+          if(!(n>0) || !equipmentHeight[id]) continue;
+          if(id==='tower' && view.towerBankCount){
+            for(const bank of towerBankSites.slice(0,view.towerBankCount)) solid.push(bank.floor);
+            continue;
+          }
+          slots[id].slice(0,n).forEach(([u,v])=>solid.push([u,v,...footprints[id]]));
+          const [u,v,z=0]=slots[id][0], [du,dv,dz]=indicatorPositions[id]||[];
+          if(du===undefined) continue;
+          const [x,y]=floorPoint(u+du,v+dv,z+dz), r=id==='fan'?7:2.5;
+          onTop.push({left:x-r,right:x+r,top:y-r,bottom:y+r});
+        }
+        for(const other of ['sibling',...crewRoles]) {
+          if(other===key || !(view.staff[other]>0)) continue;
+          const [u,v]=home(other);
+          solid.push([u-6,v-4,12,8]);
+        }
+        const spots=customerSpots[location];
+        if(spots) for(const spot of occupied()) {
+          if(key==='visitor'+spot) continue;
+          const [u,v]=spots.queue[spot];
+          solid.push([u-6,v-4,12,8]);
+        }
+        grids.set(key,floorGrid(baked,solid,onTop));
+      }
+      return grids.get(key);
+    }
+    function head(actor,target) {
+      const path=findPath(gridFor(actor.visitor?'visitor'+actor.spot:actor.role),[actor.u,actor.v],target);
+      if(!path) return false;
+      Object.assign(actor,{path,length:pathLength(path),travelled:0});
+      return true;
+    }
+    function valid(task) {
+      if(task.kind==='greet') { const guest=actors.get('v'+task.ticket); return !!guest && !guest.leaving; }
+      if(task.kind==='collect') return jobs.has(task.job) && actors.has('v'+task.job);
+      if(task.kind==='setup') return jobs.has(task.job) && (counts[task.id]||0)>0;
+      return (counts[task.id]||0)>task.index;
+    }
+    function target(task) {
+      if(task.kind==='greet' || task.kind==='collect') return customerSpots[location].reception;
+      return serviceSpot(task.id,task.index,view.towerBankCount);
+    }
+    // Setup lasts as long as the job's own preparation, at least a short check and at most
+    // eight seconds. The job starts when the economy says so, wherever the walker is.
+    function duration(task,now) {
+      if(task.kind==='inspect') return CREW.inspectMs;
+      if(task.kind==='greet' || task.kind==='collect') return CREW.greetMs;
+      if(task.kind==='setup') return Math.max(CREW.checkMs,Math.min(CREW.setupMaxMs,task.endsAt-now));
+      return CREW.installMs;
+    }
+    function take(actor,now) {
+      while(actor.queue.length) {
+        const task=actor.queue.shift();
+        if(now-task.at<=CREW.staleMs && valid(task)) return task;
+      }
+      return null;
+    }
+    function begin(actor,now,still) {
+      const task=take(actor,now);
+      if(!task) return false;
+      actor.task=task;
+      if(still) { actor.state='work'; actor.until=now+duration(task,now); return true; }
+      if(!head(actor,target(task))) { actor.task=null; return begin(actor,now,still); }
+      actor.state='walk';
+      return true;
+    }
+    function face(actor,task) {
+      const [x]=floorPoint(actor.u,actor.v);
+      let tx;
+      if(task.kind==='collect') {
+        tx=floorPoint(...customerSpots[location].queue[0])[0];
+      } else if(task.kind==='greet') {
+        // Face where the customer is headed, even if they are still on their way in.
+        tx=floorPoint(...actors.get('v'+task.ticket).post)[0];
+      } else {
+        const [u,v,w,d]=serviceFootprint(task.id,task.index,view.towerBankCount);
+        tx=floorPoint(u+w/2,v+d/2)[0];
+      }
+      actor.facing=tx>=x?1:-1;
+    }
+    function advance(actor,dt) {
+      actor.travelled=Math.min(actor.length,actor.travelled+CREW.speed*dt/1000);
+      actor.walked+=dt;
+      let left=actor.travelled;
+      const p=actor.path;
+      for(let k=1;k<p.length;k++) {
+        const seg=Math.hypot(p[k][0]-p[k-1][0],p[k][1]-p[k-1][1]);
+        if(left<=seg||k===p.length-1) {
+          const t=seg?Math.min(1,left/seg):1;
+          const u=p[k-1][0]+(p[k][0]-p[k-1][0])*t, v=p[k-1][1]+(p[k][1]-p[k-1][1])*t;
+          const dx=floorPoint(u,v)[0]-floorPoint(actor.u,actor.v)[0];
+          if(Math.abs(dx)>.01) actor.facing=dx>0?1:-1;
+          actor.u=u;actor.v=v;
+          break;
+        }
+        left-=seg;
+      }
+      return actor.travelled>=actor.length;
+    }
+    function goHome(actor,now) {
+      actor.task=null;actor.lastBusy=now;
+      const [u,v]=postOf(actor);
+      if(Math.hypot(actor.u-u,actor.v-v)<1 || !head(actor,[u,v])) { actor.u=u;actor.v=v;actor.state='idle';return; }
+      actor.path[actor.path.length-1]=[u,v];actor.length=pathLength(actor.path);
+      actor.state='return';
+    }
+    // A customer arriving ('return' to their queue spot), waiting ('idle'), handing over the
+    // job ('work') or leaving ('walk' to the door, then gone). A walk that would replay more
+    // than the stale cutoff ends at once.
+    function stepVisitor(actor,now,dt,still,plan) {
+      if(actor.state==='return') {
+        if(still || now-actor.since>CREW.staleMs || advance(actor,dt)) {
+          [actor.u,actor.v]=actor.post; actor.state='idle'; actor.facing=-1;
+        }
+        return;
+      }
+      if(actor.state==='walk') {
+        if(still || now-actor.since>CREW.staleMs || advance(actor,dt)) actors.delete(actor.key);
+        return;
+      }
+      if(actor.state==='work') {
+        if(now>=actor.until && plan) actor.state='idle';
+        return;
+      }
+      if(!plan || !actor.queue.length) return;
+      // A delegated handover waits briefly for the Manager to reach reception.
+      if(actor.collect && actor.queue[0].kind==='handover' && now-actor.queue[0].at<CREW.staleMs) {
+        const manager=actors.get('manager');
+        if(manager?.task?.job!==actor.ticket || manager.task.kind!=='collect' || manager.state!=='work') return;
+      }
+      const task=actor.queue.shift();
+      if(task.kind==='handover') {
+        if(now-task.at>CREW.staleMs) return;
+        actor.state='work'; actor.until=now+CREW.handoverMs; actor.facing=-1;
+        return;
+      }
+      // Leaving: walk to the door, or vanish when the floor is full, motion is reduced or
+      // the departure is old news.
+      const door=customerSpots[location]?.door;
+      if(still || !door || now-task.at>CREW.staleMs || outside()>=CREW.maxWalkers || !head(actor,door)) { actors.delete(actor.key); return; }
+      actor.state='walk'; actor.since=now; actor.walked=0;
+    }
+    // inFrame: called from an animation frame. Such steps only move and pose people; every
+    // decision that plans a path waits for the next game tick (at most 100 ms later), so
+    // path planning never lands inside a frame.
+    function step(now,still,inFrame=false) {
+      const dt=Math.max(0,Math.min(100,now-(last||now)));
+      const plan=!inFrame;
+      last=now;
+      for(const actor of [...actors.values()]) {
+        if(actor.visitor) { stepVisitor(actor,now,dt,still,plan); continue; }
+        // Reduced motion: everyone works at their post, so a walker returns there at once.
+        if(still && actor.state!=='idle') {
+          [actor.u,actor.v]=postOf(actor);
+          actor.facing=1;
+          if(actor.state==='walk') { actor.state='work'; actor.until=now+duration(actor.task,now); }
+          else if(actor.state==='return') actor.state='idle';
+        }
+        if(actor.state==='idle') {
+          if(!plan) continue;
+          if(outside()<CREW.maxWalkers && begin(actor,now,still)) actor.walked=0;
+        } else if((actor.state==='walk'||actor.state==='work') && !valid(actor.task)) {
+          // The unit or the customer is gone (a fire, a sale, a cancel): walk back instead.
+          if(!plan) continue;
+          if(still) { actor.task=null; actor.state='idle'; } else goHome(actor,now);
+        } else if(actor.state==='walk') {
+          if(advance(actor,dt)) { actor.state='work'; actor.until=now+duration(actor.task,now); face(actor,actor.task); }
+        } else if(actor.state==='work') {
+          if(actor.task.kind==='collect' && now-actor.task.at<CREW.staleMs) {
+            const guest=actors.get('v'+actor.task.job);
+            if(guest && (guest.state==='return' || guest.queue[0]?.kind==='handover' || guest.state==='work')) continue;
+          }
+          if(now>=actor.until && plan) {
+            actor.lastBusy=now;
+            const [u,v]=postOf(actor), atHome=Math.hypot(actor.u-u,actor.v-v)<1;
+            if(!begin(actor,now,still)) { if(still||atHome) { actor.task=null; actor.state='idle'; } else goHome(actor,now); }
+          }
+        } else if(actor.state==='return') {
+          if(plan && actor.queue.length && begin(actor,now,false)) continue;
+          if(advance(actor,dt)) { actor.state='idle'; actor.lastBusy=now; }
+        }
+      }
+    }
+    // What to draw: away is false only for a staff member standing idle at their post, who is
+    // painted by the room's own staff sprite. Customers are always drawn as walkers.
+    function poses() {
+      return [...actors.values()].map(actor=>{
+        const moving=actor.state==='walk'||actor.state==='return';
+        const pose=moving?(Math.floor(actor.walked/CREW.stepMs)%2?'walk2':'walk1'):actor.state==='work'?'work':'idle';
+        let bubble=null;
+        if(actor.visitor) bubble=actor.state==='work'?'handover':actor.state==='idle'&&!actor.leaving?'request':null;
+        else if(actor.state==='work') {
+          const kind=actor.task.kind;
+          bubble=kind==='collect'?(actors.get('v'+actor.task.job)?.state==='work'?'clipboard':'greet')
+            :kind==='inspect'?'inspect':kind==='greet'?'greet':kind==='setup'&&actor.role==='sysadmin'?'setup':actor.role==='manager'?'check':'install';
+        }
+        return {key:actor.key||actor.role,role:actor.role,sprite:actor.visitor?'visitor-'+actor.look:actor.role,
+          visitor:!!actor.visitor,ticket:actor.ticket,look:actor.look,ready:actor.ready,
+          waiting:!!actor.visitor && actor.state==='idle' && !actor.leaving,
+          u:actor.u,v:actor.v,pose,facing:actor.facing,bubble,away:!!actor.visitor||actor.state!=='idle',
+          lift:moving?Math.abs(Math.sin(actor.walked/CREW.stepMs*Math.PI))*1.4:0};
+      });
+    }
+    const moving=()=>[...actors.values()].some(a=>a.state==='walk'||a.state==='return');
+    const busy=()=>[...actors.values()].some(a=>a.state!=='idle'||a.queue.length);
+    function startCollection(job,now) {
+      const manager=actors.get('manager');
+      if(!manager || !jobs.has(job.id) || !customerSpots[location]) return false;
+      let guest=actors.get('v'+job.id);
+      // An arrival accepted in the same economy tick was never in a rendered waiting list.
+      if(!guest) {
+        guest=addVisitor(job,now,true);
+        if(!guest) return false;
+        guest.leaving=true;
+        guest.queue.push({kind:'handover',at:now},{kind:'leave',at:now});
+      } else if(guest.state==='work' && !guest.collect) {
+        // This render may already have started the ordinary handover before the order receipt.
+        guest.state='idle';
+        guest.queue.unshift({kind:'handover',at:now});
+      }
+      guest.collect=true;
+      // Pick the item up before setting up this particular job; other work keeps its priority.
+      const setup=manager.task?.kind==='setup' && manager.task.job===job.id ? manager.task : null;
+      if(setup) { manager.task=null; manager.state='idle'; manager.path=null; }
+      enqueue('manager',{kind:'collect',job:job.id,at:now});
+      if(setup) enqueue('manager',setup);
+      return true;
+    }
+    function collect(job,now) {
+      // A recently replaced customer can still be walking out of the last occupied spot.
+      if(!startCollection(job,now)) pendingCollections.set(job.id,now);
+    }
+    return {sync,credit,collect,step,poses,moving,busy,actors,grid:gridFor};
+  }
+
   function mount(container) {
     const frame=document.createElement('div');
     frame.className='doll-picture';
@@ -856,12 +1692,17 @@
     svg.innerHTML=defs(true);
     const clutter=create('g',{'aria-hidden':'true'}),things=create('g'),badges=create('g',{'aria-hidden':'true'});
     const targets=create('g',{class:'doll-decor-targets'});
-    svg.append(clutter,things,badges,targets);
+    const jobLayer=create('g',{class:'doll-jobs','aria-hidden':'true'});
+    svg.append(clutter,things,badges,jobLayer,targets);
     const circuit=document.createElement('div');
     circuit.className='doll-lights';circuit.setAttribute('aria-hidden','true');
     const haze=document.createElement('span');
     haze.className='doll-local-haze';haze.setAttribute('aria-hidden','true');
-    frame.append(scenery,svg,circuit,haze);
+    // Customers and job tags are tapped through plain HTML buttons laid over the picture,
+    // sized for fingers whatever the room's scale. Only waiting customers and job tags get one.
+    const hits=document.createElement('div');
+    hits.className='doll-hits';
+    frame.append(scenery,svg,circuit,haze,hits);
     container.replaceChildren(frame);
     enableRoomDrag(container,frame);
     // The dense room and machine paths stay on static surfaces. Only the small
@@ -879,8 +1720,7 @@
       (kind==='led'?circuit:frame).append(node);
       return node;
     }
-    const indicatorPositions={rack:[22,28,57],cluster:[7,31,58],mainframe:[15,31,12],exascale:[37,17,49],tower:[12,25,15],laptop:[6,4,12],gpu:[8,24,7],fan:[11,11.2,14]};
-    let signLight;
+    let signLight, customersOn=false;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
     const markers = new Map();
@@ -889,9 +1729,10 @@
       let cached=backgrounds.get(loc);
       // Retain one image per location, even after many previews. The image is
       // rasterized once, below the equipment and outside its live update loop.
-      if (!cached || cached.key!==decorKey) {
-        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped)+'</svg>';
-        cached={key:decorKey,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
+      const key=decorKey+(customersOn?'|door':'');
+      if (!cached || cached.key!==key) {
+        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn)+'</svg>';
+        cached={key,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
         backgrounds.set(loc,cached);
       }
       scenery.src=cached.src;
@@ -953,14 +1794,14 @@
     for(const id of order){
       const node=create('g',{'data-model':id});
       things.append(node);
-      groups.set(id,{node,count:0,sprites:[],badge:null});
+      groups.set(id,{node,count:0,sprites:[],banks:[],badge:null,boxes:[]});
     }
     // Sample small accents on the existing game clock. Running four independent
     // CSS timelines kept the entire room's style tree active between game ticks.
     const room = container.parentElement;
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
     const mistLevels = [.25, .5, .8, .55];
-    let nextAccentAt = 0, fanPhase = -1, lightsOn = true, mistLevel = -1, signOn = true;
+    let nextAccentAt = 0, fanPhase = -1, lightsOn = true, mistLevel = -1, signOn = true, jobLights = null, lightsTinted = false;
 
     function updateAccents() {
       const now = performance.now();
@@ -984,12 +1825,26 @@
         circuit.style.opacity = lit ? '1' : '.48';
         lightsOn = lit;
       }
+      // While a customer job runs, the indicator lights spend its share of each blink in the
+      // job's colour: a 40% job tints them 40% of the time. Paused jobs rent nothing.
+      const tint = !!jobLights && (still || (now % blinkPeriod) / blinkPeriod < jobLights.share);
+      if (tint !== lightsTinted) {
+        circuit.classList.toggle('doll-lights-job', tint);
+        lightsTinted = tint;
+      }
+      if (jobLights && circuit.style.getPropertyValue('--job-led') !== jobLights.color) circuit.style.setProperty('--job-led', jobLights.color);
       if (signLight) {
         const neonLit = still || now % 9000 < 8400;
         if (neonLit !== signOn) {
           signLight.style.opacity = neonLit ? '1' : '.44';
           signOn = neonLit;
         }
+      }
+      // Little Sibling types while their jobs run, a keystroke per job up to a readable pace.
+      const sibling = groups.get('sibling').sprites[0]?.querySelector('use');
+      if (sibling) {
+        const href = !still && siblingHalfMs && Math.floor(now / siblingHalfMs) % 2 ? '#doll-sibling-type' : '#doll-sibling';
+        if (sibling.getAttribute('href') !== href) sibling.setAttribute('href', href);
       }
       if (!still && room.dataset.heat === 'hot') {
         const level = mistLevels[Math.floor(now / 420) % mistLevels.length];
@@ -1000,9 +1855,516 @@
       }
     }
 
-    function render(state,stage,drops) {
+    // Staff walkers share the equipment layer and are re-sorted as they move, so a rack
+    // in front covers them and they cover a rack behind them. Count badges stay on top.
+    const crew=createCrew({heatOf:id=>window.Economy.lookup('machine',id)?.heat||0});
+    const walkers=new Map();
+    const bubbleFrame='<path d="M-9-8h18q3 0 3 3v9q0 3-3 3H3l-3 4-3-4h-6q-3 0-3-3v-9q0-3 3-3Z" fill="#fff3d6" stroke="#6b5560" stroke-width="1.1"/>';
+    const bubbleIcons={
+      clipboard:'<rect x="-5" y="-5" width="10" height="12" rx="1.5" fill="#efd9ab" stroke="#635540" stroke-width="1.5"/><rect x="-2.5" y="-7" width="5" height="3" rx=".8" fill="#617580"/><path d="M-3 1l2 2 4-5" fill="none" stroke="#407347" stroke-width="1.5"/>',
+      fan:'<circle r="6" fill="#deedf0" stroke="#456873" stroke-width="1.3"/><path d="M0 0Q-6-1-3-4Q0-5 0 0M0 0Q3-5 5-2Q6 1 0 0M0 0Q3 5 0 5Q-3 5 0 0" fill="#486c78"/><circle r="1.2" fill="#324c58"/>',
+      install:'<path d="M-3-5v3M3-5v3M-5-2h10v2q0 4-5 4t-5-4ZM0 4v3" fill="none" stroke="#4f5f6b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
+      inspect:'<path d="M-1.4-5.5a1.4 1.4 0 0 1 2.8 0v6.2a2.8 2.8 0 1 1-2.8 0Z" fill="#fbe9c8" stroke="#4f5f6b" stroke-width="1.3"/><circle cy="3" r="1.6" fill="#d86d5b"/><path d="M0 2.5V-2" stroke="#d86d5b" stroke-width="1.2"/>',
+      check:'<path d="M-4.5 0l3 3 6-6.5" fill="none" stroke="#4f8a62" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+      setup:'<path d="M-4 4.5l4.5-4.5M1.2-1.2a3 3 0 1 0 2.3-4.2l-1.8 1.8-.9-.9 1.8-1.8a3 3 0 0 0-4 3.6" fill="none" stroke="#4f5f6b" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>',
+      greet:'<path d="M-5-3.5q5-4 10 0M-3.5 1.5q3.5 3 7 0" fill="none" stroke="#b0605a" stroke-width="1.5" stroke-linecap="round"/><circle cx="-2.5" cy="-1" r=".9" fill="#4f5f6b"/><circle cx="2.5" cy="-1" r=".9" fill="#4f5f6b"/>',
+      handover:'<path d="M-5-2h7v6h-7zM-5-2l3.5-2.5h7L2-2M5.5-4.5v6L2 4" fill="#e6c39a" stroke="#7a5a4c" stroke-width="1" stroke-linejoin="round"/>',
+    };
+    // The two corner badges on a waiting customer's bubble, which differ in shape, colour and
+    // icon, not in colour alone: a small grey-blue clock for an ordinary wait (a free job slot or
+    // machine capacity), and a larger amber square with what to fix (machines, staff, Power,
+    // heat). No badge: ready to accept.
+    const waitBadge='<g class="doll-badge-wait"><circle cx="10" cy="-7" r="3.8" fill="#dfe6ee" stroke="#5d6f84" stroke-width="1"/>'
+      +'<path d="M10-9.2v2.2h1.7" fill="none" stroke="#3f4f63" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/></g>';
+    const fixBadge=reason=>'<g class="doll-badge-fix"><rect x="5" y="-14.5" width="12" height="12" rx="2.6" fill="#f0b443" stroke="#5a3f2a" stroke-width="1.2"/>'
+      +'<g transform="translate(11 -8.5) scale(.72)" stroke="#3e3035">'+glyphs[fixGlyph[reason]||'pause']+'</g></g>';
+    function bubbleArt(kind) {
+      if(!kind.startsWith('request:')) return bubbleFrame+bubbleIcons[kind];
+      // A waiting customer shows what they want, and a badge if they can't be taken now.
+      const [,type,ready,reason]=kind.split(':');
+      const def=contractArt[type]||contractArt.photos;
+      return bubbleFrame+'<g stroke="'+def.color+'">'+glyphs[def.glyph]+'</g>'
+        +(ready==='wait'?waitBadge:ready==='fix'?fixBadge(reason):'');
+    }
+    let crewFrame=0, siblingHalfMs=0, ticketLabels=new Map(), onCustomer=null;
+    const staffMarks=new Map(), recentOrders=new Map();
+    function positionStaffMark(mark,u,v) {
+      const [x,y]=floorPoint(u,v);
+      const transform='translate('+round(x+15)+' '+round(y-55)+')';
+      if(mark.getAttribute('transform')!==transform) mark.setAttribute('transform',transform);
+    }
+    function paintStaffMarks(customers,now) {
+      for(const role of ['sibling','sysadmin','manager']) {
+        const receipt=recentOrders.get(role);
+        if(receipt && (!customers || now>=receipt.until)) recentOrders.delete(role);
+        const icon=recentOrders.get(role)?.icon;
+        const queued=customers?.jobs.filter(job=>job.crew===role && job.queuedBehind!=null).length||0;
+        let mark=staffMarks.get(role);
+        if(!icon && !queued) { if(mark) { mark.remove(); staffMarks.delete(role); } continue; }
+        if(!mark) { mark=create('g',{class:'doll-staff-order','data-role':role}); badges.append(mark); staffMarks.set(role,mark); }
+        const key=(icon||'')+'/'+queued;
+        if(mark.dataset.state!==key) {
+          mark.dataset.state=key;
+          mark.dataset.action=icon||'';
+          mark.dataset.queued=String(queued);
+          mark.innerHTML=(icon?'<g>'+bubbleFrame+bubbleIcons[icon]+'</g>':'')
+            +(queued?'<g transform="translate('+(icon?17:0)+' 0)"><rect x="-9" y="-10" width="21" height="17" rx="4" fill="#fff3dc" stroke="#584a48" stroke-width="1.5"/><path d="M-5-5h5m-5 3h5m-5 3h5" stroke="#584a48" stroke-width="1.3"/><text x="6" y="2" fill="#382d32" text-anchor="middle" font-size="9" font-weight="bold">'+queued+'</text></g>':'');
+        }
+        const actor=crew.actors.get(role), [u,v]=slots[role][0];
+        positionStaffMark(mark,actor?.u??u,actor?.v??v);
+      }
+    }
+    function customerOrder(kind,notice) {
+      const now=performance.now(), collect=kind==='collect';
+      recentOrders.set(collect?'manager':'sysadmin',{icon:collect?'clipboard':'fan',until:now+4000});
+      if(collect) crew.collect(notice.job,now);
+    }
+    const madeSprites=new Set();
+    function ensureSprite(id) {
+      if(madeSprites.has(id) || spriteArt[id]) return;
+      madeSprites.add(id);
+      const [,type,pose='idle']=id.match(/^visitor-([a-z]+)(?:-(walk1|walk2|work))?$/)||[];
+      if(!type) return;
+      svg.firstElementChild.insertAdjacentHTML('beforeend',spriteImage(id,()=>visitor(type,pose)));
+    }
+    function walkerFor(pose) {
+      let walker=walkers.get(pose.key);
+      if(!walker) {
+        // One <use> per pose, shown in turn: switching what a <use> points at rebuilds it.
+        const node=create('g',{class:'doll-walker','data-walker':pose.key,'data-pose':'idle','aria-hidden':'true'}), body=create('g');
+        if(pose.visitor) { node.dataset.customer=pose.look; node.dataset.ticket=pose.ticket; }
+        const uses={};
+        for(const name of visitorPoses) {
+          const id=pose.sprite+(name==='idle'?'':'-'+name);
+          ensureSprite(id);
+          uses[name]=create('use',{href:'#doll-'+id});
+          if(name!=='idle') uses[name].style.display='none';
+          body.append(uses[name]);
+        }
+        const bubble=create('g',{class:'doll-bubble',transform:'translate(1 -52)'}), art=create('g',{class:'doll-bubble-art'});
+        bubble.append(art);node.append(body,bubble);
+        node.style.display='none';bubble.style.display='none';
+        things.append(node);
+        walker={node,body,uses,bubble,art,pose:'idle',facing:1,transform:'',kind:null,away:false,after:undefined,y:0,visitor:pose.visitor,hit:null};
+        walkers.set(pose.key,walker);
+      }
+      return walker;
+    }
+    function crewStill() {
+      return motionPreference.matches || document.body.classList.contains('effects-reduced') || editing;
+    }
+    function crewPaused() {
+      return document.body.classList.contains('effects-paused') || room.classList.contains('outside-view');
+    }
+    // Paint the walker after every unit it stands in front of and overlaps on screen, and
+    // among the other walkers by how far forward they stand.
+    function placeWalker(walker,pose) {
+      const body=workerRect(pose.u,pose.v);
+      let after=null;
+      for(const id of order) {
+        const g=groups.get(id);
+        if(!g.count) continue;
+        for(const box of g.boxes) if((pose.u>=box.u+box.w || pose.v>=box.v+box.d) && overlaps(body,box.screen)) after=g.node;
+      }
+      walker.y=floorPoint(pose.u,pose.v)[1];
+      let ref=after?after.nextSibling:things.firstChild;
+      while(ref && ref.classList.contains('doll-walker') && (ref===walker.node || walkerY(ref)<walker.y)) ref=ref.nextSibling;
+      if(walker.after===after && walker.node.nextSibling===ref) return;
+      walker.after=after;
+      things.insertBefore(walker.node,ref);
+    }
+    const walkerY=node=>walkers.get(node.dataset.walker)?.y??0;
+    // A waiting customer's button covers them from the feet up.
+    function placeHit(button,u,v,z=0) {
+      const [x,y]=floorPoint(u,v,z);
+      button.base={left:(100*(x+263)/587)+'%',top:(100*(y+174)/463)+'%'};
+      button.style.left=button.base.left;
+      button.style.top=button.base.top;
+      hitsDirty=true;
+    }
+    function hitButton(kind,id) {
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='doll-hit doll-hit-'+kind;
+      button.dataset[kind]=String(id);
+      button.addEventListener('click',event=>{
+        event.stopPropagation();
+        onCustomer?.({[kind]:id},event);
+      });
+      hits.append(button);
+      return button;
+    }
+    // On a narrow room the customers stand closer than a finger: one button covers the whole
+    // queue there instead (CSS picks which), and opens the panel at the front customer.
+    let queueHit=null, queueKey='';
+    function paintQueue(waiting) {
+      const order=[...ticketLabels.keys()];
+      waiting.sort((a,b)=>order.indexOf(a.ticket)-order.indexOf(b.ticket));
+      const key=waiting.map(p=>p.ticket+'@'+round(p.u)+','+round(p.v)+':'+p.ready).join(' ');
+      if(key===queueKey) return;
+      queueKey=key;
+      hitsDirty=true;
+      if(!waiting.length) { queueHit?.remove(); queueHit=null; return; }
+      if(!queueHit) {
+        queueHit=document.createElement('button');
+        queueHit.type='button';
+        queueHit.className='doll-hit doll-hit-queue';
+        queueHit.addEventListener('click',event=>{
+          event.stopPropagation();
+          if(queueHit.dataset.ticket) onCustomer?.({ticket:Number(queueHit.dataset.ticket)},event);
+        });
+        hits.append(queueHit);
+      }
+      const points=waiting.map(p=>floorPoint(p.u,p.v));
+      const left=Math.min(...points.map(p=>p[0])), right=Math.max(...points.map(p=>p[0]));
+      queueHit.base={left:(100*((left+right)/2+263)/587)+'%',top:(100*(Math.max(...points.map(p=>p[1]))+174)/463)+'%',
+        width:'calc('+(100*(right-left)/587)+'% + 44px)'};
+      Object.assign(queueHit.style,queueHit.base);
+      queueHit.dataset.ticket=String(waiting[0].ticket);
+      const count=waiting.length, fixes=waiting.filter(p=>String(p.ready).startsWith('fix')).length;
+      const need=!fixes?'':count===1?', with something to fix':', '+fixes+' with something to fix';
+      queueHit.setAttribute('aria-label',(count===1?'1 customer is':count+' customers are')+' waiting'+need+'. Open Customers.');
+    }
+    function paintCrew() {
+      const present=new Set(), waiting=[];
+      for(const pose of crew.poses()) {
+        present.add(pose.key);
+        if(pose.visitor && pose.waiting) waiting.push(pose);
+        const walker=walkerFor(pose), post=pose.visitor?null:groups.get(pose.role).sprites[0];
+        if(!pose.visitor && staffMarks.has(pose.role)) positionStaffMark(staffMarks.get(pose.role),pose.u,pose.v);
+        if(walker.away!==pose.away) {
+          walker.away=pose.away;
+          walker.node.style.display=pose.away?'':'none';
+          if(post) post.style.visibility=pose.away?'hidden':'';
+        }
+        if(pose.visitor) {
+          if(pose.waiting && !walker.hit) {
+            walker.hit=hitButton('ticket',pose.ticket);
+            placeHit(walker.hit,pose.u,pose.v);
+          } else if(!pose.waiting && walker.hit) { walker.hit.remove(); walker.hit=null; hitsDirty=true; }
+          if(walker.hit) {
+            const label=ticketLabels.get(pose.ticket)||'Customer waiting';
+            if(walker.hit.getAttribute('aria-label')!==label) walker.hit.setAttribute('aria-label',label);
+          }
+        }
+        if(!pose.away) continue;
+        const [x,y]=floorPoint(pose.u,pose.v);
+        const transform='translate('+round(x)+'px,'+round(y-pose.lift)+'px)';
+        if(walker.transform!==transform){walker.node.style.transform=transform;walker.transform=transform;placeWalker(walker,pose);}
+        if(walker.pose!==pose.pose){
+          walker.uses[walker.pose].style.display='none';
+          walker.uses[pose.pose].style.display='';
+          walker.node.dataset.pose=walker.pose=pose.pose;
+        }
+        if(walker.facing!==pose.facing){
+          if(pose.facing<0) walker.body.setAttribute('transform','scale(-1 1)');
+          else walker.body.removeAttribute('transform');
+          walker.facing=pose.facing;
+        }
+        const kind=pose.bubble==='request'?'request:'+pose.look+':'+(pose.ready||'ok'):pose.bubble;
+        if(walker.kind!==kind){
+          walker.kind=kind;
+          walker.node.dataset.bubble=kind?kind.split(':')[0]:'';
+          if(pose.visitor) walker.node.dataset.ready=pose.ready||'ok';
+          walker.bubble.style.display=kind?'':'none';
+          if(kind) walker.art.innerHTML=bubbleArt(kind);
+        }
+      }
+      for(const [key,walker] of walkers) {
+        if(present.has(key)) continue;
+        if(walker.visitor) {
+          // A customer who left is gone for good.
+          walker.node.remove(); if(walker.hit) { walker.hit.remove(); hitsDirty=true; } walkers.delete(key);
+        } else if(walker.away) {
+          walker.away=false;walker.node.style.display='none';
+          const post=groups.get(key).sprites[0];
+          if(post) post.style.visibility='';
+        }
+      }
+      paintQueue(waiting);
+      fitHits();
+    }
+    // Walkers move on animation frames only while someone is out on the floor and the
+    // room is on screen. Reduced motion keeps everyone at their post and switches poses.
+    // Walking is paced at 25 steps a second, in the stop-motion spirit of the dollhouse.
+    // Each step repaints the room picture, so the next frame is requested after a short
+    // timer instead of on every animation frame.
+    let crewTimer=0;
+    function runCrew(now=performance.now(),fromFrame=false) {
+      if(crewPaused()) return;
+      const still=crewStill();
+      crew.step(now,still,fromFrame);
+      paintCrew();
+      if(!crewFrame && !crewTimer && !still && crew.busy()) {
+        crewTimer=setTimeout(()=>{
+          crewTimer=0;
+          crewFrame=requestAnimationFrame(time=>{crewFrame=0;runCrew(time,true);});
+        },CREW.frameMs-16);
+      }
+    }
+
+    // Job tags: one per machine group with jobs on it, on the machine type the jobs are shown
+    // on. A group with several jobs shows the one that most needs attention (paused, then
+    // preparing, then the least done) and a count; its button opens the panel at all of them.
+    // Tags change on game ticks, never in an animation frame.
+    const tags=new Map(), tagGroups=new Map();
+    const phaseRank={paused:0,prep:1,running:2};
+    function tagPoint(id) {
+      const [u,v,z=0]=slots[id][0], [w,d]=footprints[id]||[12,8];
+      return floorPoint(u+w/2,v+d/2,z+(equipmentHeight[id]||14)+9);
+    }
+    function paintTag(group,lead,count) {
+      const job=lead.job, def=contractArt[job.type]||contractArt.photos;
+      const phase=lead.done?'done':job.phase;
+      const progress=phase==='prep'?job.prepProgress:phase==='done'?1:job.progress;
+      const key=phase+':'+(phase==='paused'?job.reason:'')+':'+Math.round(progress*100)+':'+job.type+':'+count;
+      if(group.key===key) return;
+      group.key=key;
+      group.node.dataset.phase=phase;
+      if(count>1) group.node.dataset.count=String(count); else delete group.node.dataset.count;
+      const color=phase==='paused'?'#8f8790':phase==='done'?'#4f8a62':def.color;
+      const glyph=phase==='done'?glyphs.check:phase==='prep'?glyphs.prep:phase==='paused'?glyphs[reasonGlyph[job.reason]||'pause']:glyphs[def.glyph];
+      group.art.innerHTML='<path d="M0 0v-6" stroke="#6b5560" stroke-width="1.2"/>'
+        +'<rect x="-17" y="-23" width="34" height="17" rx="8.5" fill="'+(phase==='paused'?'#e9e2dc':'#fff3dc')+'" stroke="'+color+'" stroke-width="1.6"'+(phase==='paused'?' stroke-dasharray="3 2"':'')+'/>'
+        +'<circle cx="-8.5" cy="-14.5" r="4.6" fill="none" stroke="#6b556033" stroke-width="2.2"/>'
+        +'<circle cx="-8.5" cy="-14.5" r="4.6" fill="none" stroke="'+color+'" stroke-width="2.2" pathLength="100" stroke-dasharray="'+round(progress*100)+' 100" transform="rotate(-90 -8.5 -14.5)"/>'
+        +'<g transform="translate(6 -14.5) scale(.9)" stroke="'+(phase==='paused'?'#b4564a':color)+'">'+glyph+'</g>'
+        +(count>1?'<g class="doll-job-count"><circle cx="16" cy="-23" r="6.2" fill="#3e3035" stroke="#fff3dc" stroke-width="1.3"/>'
+          +'<text x="16" y="-19.6" text-anchor="middle">'+count+'</text></g>':'');
+    }
+    // One button per group, re-pointed by fitHits when two groups' buttons would overlap.
+    function jobHit() {
+      const button=document.createElement('button');
+      button.type='button';
+      button.className='doll-hit doll-hit-job';
+      button.addEventListener('click',event=>{
+        event.stopPropagation();
+        const ids=(button.dataset.jobs||'').split(' ').filter(Boolean).map(Number);
+        if(ids.length) onCustomer?.(ids.length===1?{job:ids[0]}:{jobs:ids},event);
+      });
+      hits.append(button);
+      return button;
+    }
+    const plainLabel=job=>(job.label||'').replace(/ Open Customers\.$/,'');
+    function groupLabel(jobs) {
+      if(jobs.length===1) return jobs[0].label||'';
+      return jobs.length+' jobs share these machines: '+jobs.map(plainLabel).join(' ')+' Open Customers to choose one.';
+    }
+    function paintJobs(c,now) {
+      const counts={};
+      for(const id of anchorOrder) counts[id]=groups.get(id)?.count||0;
+      const live=new Set();
+      jobLights=null;
+      for(const job of c?c.jobs:[]) {
+        live.add(job.id);
+        const anchor=jobAnchor(job,counts);
+        if(!anchor) { tags.delete(job.id); continue; }
+        let tag=tags.get(job.id);
+        if(!tag) { tag={id:job.id,done:false,endedAt:0,removeAt:0}; tags.set(job.id,tag); }
+        tag.endedAt=0; tag.job=job; tag.anchor=anchor;
+        if(job.phase==='running') {
+          const share=(jobLights?.share||0)+job.share;
+          jobLights={share:Math.min(.6,share),color:jobLights?.color||(contractArt[job.type]||contractArt.photos).color};
+        }
+      }
+      // A job that is gone either finished (customerDone shows the tick and the pay) or was
+      // cancelled; a tag that hears nothing within a moment clears quietly.
+      for(const [id,tag] of tags) {
+        if(live.has(id)) continue;
+        if(!c) tags.delete(id);   // switched off: running jobs were cancelled
+        else if(tag.done) { if(now>=tag.removeAt) tags.delete(id); }
+        else if(!tag.endedAt) tag.endedAt=now;
+        else if(now-tag.endedAt>1500) tags.delete(id);
+      }
+      const byAnchor=new Map();
+      for(const tag of tags.values()) {
+        if(!byAnchor.has(tag.anchor)) byAnchor.set(tag.anchor,[]);
+        byAnchor.get(tag.anchor).push(tag);
+      }
+      for(const [anchor,group] of tagGroups) if(!byAnchor.has(anchor)) removeGroup(anchor);
+      for(const [anchor,members] of byAnchor) {
+        let group=tagGroups.get(anchor);
+        if(!group) {
+          const node=create('g',{class:'doll-job','data-group':anchor}), art=create('g');
+          node.append(art); jobLayer.append(node);
+          const [x,y]=tagPoint(anchor);
+          node.setAttribute('transform','translate('+round(x)+' '+round(y)+')');
+          const hit=jobHit();
+          hit.base={left:(100*(x+263)/587)+'%',top:(100*(y-14.5+174)/463)+'%'};
+          group={node,art,hit,key:'',x,y,jobs:[],label:''};
+          tagGroups.set(anchor,group);
+        }
+        const active=members.filter(t=>!t.done && !t.endedAt);
+        const lead=active.length?active.reduce((a,b)=>(phaseRank[b.job.phase]??3)<(phaseRank[a.job.phase]??3)
+          || ((phaseRank[b.job.phase]??3)===(phaseRank[a.job.phase]??3) && b.job.progress<a.job.progress)?b:a)
+          :members.find(t=>t.done)||members[0];
+        paintTag(group,lead,active.length);
+        const ids=active.map(t=>t.id), label=groupLabel(active.map(t=>t.job));
+        if(ids.join(' ')!==group.jobs.join(' ') || label!==group.label) {
+          group.jobs=ids; group.label=label;
+          if(ids.length===1 && members.length===1) group.node.dataset.job=String(ids[0]);
+          else if(members.length===1) group.node.dataset.job=String(members[0].id);
+          else delete group.node.dataset.job;
+          group.node.dataset.jobs=members.map(t=>t.id).join(' ');
+          hitsDirty=true;
+        }
+      }
+      fitHits();
+    }
+    function removeGroup(anchor) {
+      const group=tagGroups.get(anchor);
+      group.node.remove(); group.hit.remove(); tagGroups.delete(anchor);
+      hitsDirty=true;
+    }
+    function customerDone(id,amount) {
+      const tag=tags.get(id), group=tag&&tagGroups.get(tag.anchor);
+      if(!tag || tag.done || !group) return;   // never seen here: finished while away, nothing to replay
+      tag.done=true;
+      tag.removeAt=performance.now()+2600;
+      const others=[...tags.values()].filter(t=>t!==tag && t.anchor===tag.anchor && !t.done && !t.endedAt);
+      if(!others.length) paintTag(group,tag,0);
+      else { paintTag(group,others[0],others.length); }
+      group.jobs=group.jobs.filter(j=>j!==id); group.label=groupLabel(others.map(t=>t.job));
+      hitsDirty=true;
+      const float=create('g',{class:'doll-job-float','data-job':id});
+      float.append(create('text',{x:0,y:-28,'text-anchor':'middle'}));
+      float.firstChild.textContent=amount;
+      group.node.append(float);
+      float.addEventListener('animationend',()=>float.remove(),{once:true});
+      setTimeout(()=>float.remove(),2600);
+      fitHits();
+    }
+
+    // Room buttons never cover one another. After the buttons are placed in room units, this
+    // pass measures them on screen (where the finger-sized minimums apply) and:
+    //  0. uses one queue button when customers stand closer than 24 px apart;
+    //  1. merges job buttons that overlap into one button over both, which opens the panel at
+    //     every job under it, so each job stays reachable;
+    //  2. moves a customer or queue button off the job buttons, keeping at least 24 px each way,
+    //     or withdraws it when the room is too small for both.
+    // Job buttons win because they sit on fixed machines, while a waiting customer can also be
+    // reached from the Customers button. It runs when buttons change and when the room resizes.
+    let hitsDirty=false;
+    const MIN_HIT=24;
+    const hitSize=new ResizeObserver(()=>{ hitsDirty=true; fitHits(); });
+    hitSize.observe(hits);
+    function restoreJobTargets() {
+      // Restore each group's own keyboard action. The last fit may have merged it with a neighbour.
+      for(const g of tagGroups.values()) {
+        g.hit.hidden=!g.jobs.length;
+        g.hit.dataset.jobs=g.jobs.join(' ');
+        if(g.jobs.length===1) g.hit.dataset.job=String(g.jobs[0]); else delete g.hit.dataset.job;
+        if(g.hit.getAttribute('aria-label')!==g.label) g.hit.setAttribute('aria-label',g.label);
+      }
+    }
+    function fitHits() {
+      if(!hitsDirty) return;
+      hitsDirty=false;
+      const box=hits.getBoundingClientRect();
+      if(!box.width || !box.height) {
+        restoreJobTargets();   // keyboard still works; ResizeObserver fits geometry when the picture returns
+        return;
+      }
+      // The picture's SVG and hit layer share a transform. Comparing SVG screen and viewport
+      // scales cancels the viewBox scale without rounding the picture's fractional CSS width.
+      const scale=svg.getScreenCTM().a/svg.getCTM().a;
+      const buttons=[...hits.children];
+      // Start from the layout in room units.
+      for(const b of buttons) {
+        if(!b.base) continue;
+        b.style.left=b.base.left; b.style.top=b.base.top;
+        b.style.width=b.base.width||''; b.style.height='';
+        b.classList.remove('doll-hit-fitted','doll-hit-crowded');
+      }
+      const jobs=[...tagGroups.values()].filter(g=>g.jobs.length);
+      restoreJobTargets();
+      const shown=b=>!b.hidden && getComputedStyle(b).display!=='none';
+      const place=(b,r)=>{
+        b.classList.add('doll-hit-fitted');
+        b.style.left=((r.l-box.left)/scale)+'px'; b.style.top=((r.t-box.top)/scale)+'px';
+        b.style.width=((r.r-r.l)/scale)+'px'; b.style.height=((r.b-r.t)/scale)+'px';
+      };
+      // 0. Customers who stand closer than a finger (24 px between centres, as WCAG 2.5.8 asks)
+      // share one button over the queue, as on narrow rooms; otherwise neighbouring customer
+      // buttons are split halfway between them.
+      hits.classList.remove('doll-hits-queue');
+      const tickets=buttons.filter(b=>b.classList.contains('doll-hit-ticket') && shown(b)).map(b=>({b,r:b.getBoundingClientRect()}))
+        .sort((a,b)=>a.r.left-b.r.left);
+      const centre=t=>t.r.left+t.r.width/2, apart=(a,b)=>Math.hypot(centre(a)-centre(b),(a.r.top+a.r.bottom-b.r.top-b.r.bottom)/2);
+      if(tickets.some((t,i)=>i && apart(t,tickets[i-1])<MIN_HIT*scale)) hits.classList.add('doll-hits-queue');
+      else for(let i=1;i<tickets.length;i++) {
+        const a=tickets[i-1], b=tickets[i];
+        if(a.r.right<=b.r.left) continue;
+        const mid=(centre(a)+centre(b))/2;
+        a.r={left:a.r.left,top:a.r.top,right:mid-scale/2,bottom:a.r.bottom}; b.r={left:mid+scale/2,top:b.r.top,right:b.r.right,bottom:b.r.bottom};
+        place(a.b,{l:a.r.left,t:a.r.top,r:a.r.right,b:a.r.bottom}); place(b.b,{l:b.r.left,t:b.r.top,r:b.r.right,b:b.r.bottom});
+      }
+      const rect=b=>{ const r=b.getBoundingClientRect(); return {l:r.left,t:r.top,r:r.right,b:r.bottom}; };
+      // Two buttons meet when they share more than a quarter of a pixel: a thin sliver along an
+      // edge counts, buttons that only touch do not.
+      const meet=(a,b)=>Math.max(0,Math.min(a.r,b.r)-Math.max(a.l,b.l))*Math.max(0,Math.min(a.b,b.b)-Math.max(a.t,b.t))>.25;
+      // 1. Merge overlapping job buttons, in the order the jobs were accepted.
+      const order=g=>Math.min(...g.jobs);
+      const cells=jobs.sort((a,b)=>order(a)-order(b)).map(g=>({groups:[g],r:rect(g.hit)}));
+      for(let merged=true; merged;) {
+        merged=false;
+        for(let i=0;i<cells.length && !merged;i++) for(let j=i+1;j<cells.length && !merged;j++) {
+          if(!meet(cells[i].r,cells[j].r)) continue;
+          const a=cells[i].r, b=cells[j].r;
+          cells[i]={groups:[...cells[i].groups,...cells[j].groups],r:{l:Math.min(a.l,b.l),t:Math.min(a.t,b.t),r:Math.max(a.r,b.r),b:Math.max(a.b,b.b)}};
+          cells.splice(j,1); merged=true;
+        }
+      }
+      for(const cell of cells) {
+        if(cell.groups.length<2) continue;
+        const [first,...rest]=cell.groups, all=cell.groups.flatMap(g=>g.jobs).sort((a,b)=>a-b);
+        for(const g of rest) g.hit.hidden=true;
+        first.hit.dataset.jobs=all.join(' '); delete first.hit.dataset.job;
+        const views=all.map(id=>tags.get(id)?.job).filter(Boolean);
+        first.hit.setAttribute('aria-label',groupLabel(views));
+        place(first.hit,cell.r);
+      }
+      // 2. Move customer and queue buttons off the job buttons: cut each at the job button's
+      // edge, or, when what is left is under 24 px, let it reach past its own edge onto the
+      // floor (inside the room), and keep the option that still covers most of the original.
+      const solid=cells.map(c=>c.r), gap=scale;
+      // Inside the room's area (the picture can be smaller than a finger-sized button).
+      const area0=container.getBoundingClientRect();
+      const inRoom=o=>o.l>=area0.left-.5 && o.t>=area0.top-.5 && o.r<=area0.right+.5 && o.b<=area0.bottom+.5;
+      const area=o=>Math.max(0,o.r-o.l)*Math.max(0,o.b-o.t);
+      const common=(a,b)=>area({l:Math.max(a.l,b.l),t:Math.max(a.t,b.t),r:Math.min(a.r,b.r),b:Math.min(a.b,b.b)});
+      const min=MIN_HIT*scale;
+      for(const b of buttons) {
+        if(b.classList.contains('doll-hit-job') || !shown(b)) continue;
+        const r=rect(b);
+        if(!solid.some(h=>meet(r,h))) continue;
+        const options=[];
+        for(const h of solid) {
+          if(!meet(r,h)) continue;
+          options.push({...r,r:h.l-gap,l:Math.min(r.l,h.l-gap-min)},{...r,l:h.r+gap,r:Math.max(r.r,h.r+gap+min)},
+            {...r,b:h.t-gap,t:Math.min(r.t,h.t-gap-min)},{...r,t:h.b+gap,b:Math.max(r.b,h.b+gap+min)});
+        }
+        const fits=options.filter(o=>inRoom(o) && !solid.some(h=>meet(o,h)));
+        // No room left beside the jobs (a room under two fingers tall): the customer button steps
+        // aside rather than cover a job. The Customers button beside the room still opens them.
+        if(!fits.length) { b.classList.add('doll-hit-crowded'); continue; }
+        place(b,fits.reduce((a,o)=>common(o,r)>common(a,r) || (common(o,r)===common(a,r) && area(o)<area(a))?o:a));
+      }
+    }
+
+    // customers: the read-only view of walk-in customers from the game, or null when they are
+    // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
+    // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
+    function render(state,stage,drops,customers=null) {
       let changed=lastLocation!==state.location;
+      if(!!customers!==customersOn){
+        customersOn=!!customers;
+        if(!customersOn) recentOrders.clear();
+        frame.classList.toggle('doll-customers',customersOn);
+        if(!changed && lastLocation) background(lastLocation);
+      }
       if(changed){
+        recentOrders.clear();
         background(state.location);
         updateTargets(state.location);
         if(state.location==='mall'){
@@ -1016,30 +2378,40 @@
         clutter.innerHTML=cable+(stage>=2?carton(11,84,0,18,21,12):'')+(stage>=3?carton(10,90,12,14,14,12):'');
         lastStage=stage;
       }
+      let towerBankCount = 0;
+      if(state.location==='basement' && state.machines.tower>=5){
+        towerBankCount = state.machines.tower>=window.Economy.MILESTONES[0].count ? 2 : 1;
+      }
       for(const id of order){
         const n=state.machines[id]??state.coolers[id]??state.staff[id]??0;
         const g=groups.get(id);
-        if(g.count===n) continue;
+        const bankCount = id==='tower' ? towerBankCount : 0;
+        if(g.count===n && g.banks.length===bankCount) continue;
         changed=true;
         const marks=slots[id],wanted=Math.min(n,marks.length);
         if(n){
           g.node.setAttribute('data-equipment',id);
           g.node.setAttribute('data-count',String(n));
-          if(!g.light && indicatorPositions[id]){
-            const [u,v,z=0]=marks[0], [dx,dy,dz]=indicatorPositions[id];
-            g.light=light(id==='fan'?'rotor':'led',u+dx,v+dy,z+dz,id==='fan'?14:3);
-          }
         }else{
           g.node.removeAttribute('data-equipment');
           g.node.removeAttribute('data-count');
-          if(g.light){g.light.remove();g.light=null;}
         }
-        while(g.sprites.length>wanted)g.sprites.pop().remove();
-        while(g.sprites.length<wanted){
+        const indicator = n && !bankCount && indicatorPositions[id];
+        if(indicator && !g.light){
+          const [u,v,z=0]=marks[0], [dx,dy,dz]=indicator;
+          g.light=light(id==='fan'?'rotor':'led',u+dx,v+dy,z+dz,id==='fan'?14:3);
+        }else if(!indicator && g.light){
+          g.light.remove();g.light=null;
+        }
+        const individualSlots = bankCount ? 0 : wanted;
+        while(g.sprites.length>individualSlots)g.sprites.pop().remove();
+        g.boxes=bankCount ? towerBankSites.slice(0,bankCount).map(site=>site.box)
+          : marks.slice(0,wanted).map(([u,v])=>unitBox(id,u,v));
+        while(g.sprites.length<individualSlots){
           const [u,v,z=0]=marks[g.sprites.length], [x,y]=floorPoint(u,v,z);
           const socket=create('g',{transform:'translate('+x+' '+y+')'});
           const unit=create('g',{class:'doll-unit'});
-          const footprint={laptop:[26,15],tower:[17,25],rack:[30,28],gpu:[42,24],cluster:[40,31],mainframe:[34,34],exascale:[48,28],fan:[22,11],liquid:[26,29]}[id];
+          const footprint=footprints[id];
           if(footprint)unit.innerHTML=feetShadow(0,0,...footprint);
           unit.append(create('use',{href:'#doll-'+id}));
           if(drops>0){
@@ -1048,6 +2420,14 @@
             drops--;
           }
           socket.append(unit);g.node.append(socket);g.sprites.push(socket);
+        }
+        while(g.banks.length>bankCount) g.banks.pop().remove();
+        while(g.banks.length<bankCount){
+          const [x,y]=towerBankSites[g.banks.length].point;
+          const bank=create('g',{class:'doll-tower-bank',transform:'translate('+x+' '+y+')','aria-hidden':'true','pointer-events':'none'});
+          bank.innerHTML=wiredTowerBankArt();
+          g.node.append(bank);
+          g.banks.push(bank);
         }
         if(n>wanted && !(id in state.staff)){
           if(!g.badge){
@@ -1065,6 +2445,15 @@
         }else if(g.badge){g.badge.remove();g.badge=null;}
         g.count=n;
       }
+      const siblingRate=window.Economy.lookup('staff','sibling')?.jobsPerSecond[state.staff.sibling-1]||0;
+      siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
+      const now=performance.now();
+      ticketLabels=new Map((customers?.waiting||[]).map(t=>[t.id,t.label]));
+      crew.sync({location:state.location,machines:state.machines,coolers:state.coolers,staff:state.staff,towerBankCount,
+        sysadminEnabled:state.staff.sysadminEnabled!==false,heat:room.dataset.heat||'cool',plant:!!equipped.plant,customers},now);
+      if(staffMarks.size || recentOrders.size || customers?.jobs.some(job=>job.queuedBehind!=null)) paintStaffMarks(customers,now);
+      paintJobs(customers,now);
+      runCrew();
       updateAccents();
       if(changed){
         const labels={laptop:'Old Laptop',tower:'Desktop Tower',rack:'Rack Server',gpu:'GPU Rig',cluster:'AI Training Cluster',mainframe:'Quantum Mainframe',exascale:'Exascale Array',ac:'Window AC',fan:'Box Fan',liquid:'Liquid Loop',sibling:'Little Sibling',sysadmin:'Sysadmin',manager:'Purchasing Manager'};
@@ -1072,7 +2461,10 @@
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
       }
     }
-    return {render,setDecor};
+    return {render,setDecor,credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
   }
-  window.RoomScene={mount,thumbnail};
+  // The floor planner and crew are exposed for the Node tests and tools/perf-staff.js.
+  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,furniture,CREW,
+    customerSpots,jobAnchor,visitorLooks,contractArt,footprints,equipmentHeight,floorPoint,workerRect,overlaps,unitBox}};
+  if (typeof module === 'object' && module.exports) module.exports = window.RoomScene;
 })();
