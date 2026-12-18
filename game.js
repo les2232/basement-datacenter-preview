@@ -2400,7 +2400,7 @@
   function resetGame() {
     wipeSave();
     achievementPanel.reset();
-    state = E.newState(Date.now());
+    state = channel.initialState(E, Date.now());
     resetRunView();
     el.log.textContent = '';
     el.log.classList.remove('full-log');
@@ -2722,7 +2722,7 @@
     buildShop();
     requestPersistentStorage();
     const saved = readSave();
-    state = saved ? E.deserialize(saved, Date.now()) : E.newState(Date.now());
+    state = saved ? E.deserialize(saved, Date.now()) : channel.initialState(E, Date.now());
     // The customer experiment runs only in preview builds, even if a backup code carries it over.
     if (!channel.preview && state.customers?.enabled) E.setCustomersEnabled(state, false);
     guidance.initialize(!!saved);
