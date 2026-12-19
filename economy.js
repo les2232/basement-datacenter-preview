@@ -401,6 +401,7 @@
       records: { fastestMoveSeconds: null, bestRunEarnings: 0 },
       clicks: 0,
       counters: newCounters(),
+      customerHistory: {}, // paid bookings by contract, kept across locations and sales
       achievements: [], decor: newDecor(),
       machines: zeroCounts(MACHINES),
       coolers: zeroCounts(COOLERS),
@@ -1893,6 +1894,8 @@
         c.jobs = c.jobs.filter(j => j !== job);
         const amount = earn(state, job.work * job.rate);
         c.counters.completed++;
+        const entry = state.customerHistory[job.type] ??= { completed: 0 };
+        entry.completed = Math.min(Number.MAX_SAFE_INTEGER, entry.completed + 1);
         c.counters.paid += amount;
         c.counters.extra += amount - job.work;
         paid += amount;
@@ -2632,6 +2635,7 @@
       stars, runs: state.runs + 1, allTimeEarnings: state.allTimeEarnings, perks: state.perks,
       clicks: state.clicks, startedAt: state.startedAt, flags: state.flags,
       counters: state.counters, achievements: state.achievements, records: state.records, decor: state.decor,
+      customerHistory: state.customerHistory,
     };
     // The paid-for boost and cooldown span sales; the preceding run's return ticket does not.
     offlineTickets.delete(state);
@@ -3116,7 +3120,7 @@
 
   function serialize(state) {
     // Empty fields have the same meaning as their absence in a version-one save.
-    const { counters = {}, achievements = [], staff, stars, runs, allTimeEarnings, runStartedAt, records,
+    const { counters = {}, achievements = [], customerHistory, staff, stars, runs, allTimeEarnings, runStartedAt, records,
       challenge, challengeRewards, managerEnabled, managerBudget,
       perks, perkChoicePending, runBestIncome, runStartingCash, extraLocation, power,
       fireRisk, fireAlarmPending, fireRunBurned, fireCharred, runInsurancePaid, ...saved } = state;
@@ -3136,6 +3140,7 @@
     if (challengeRewards?.length) saved.challengeRewards = challengeRewards;
     if (Object.values(counters).some(value => value !== 0)) saved.counters = counters;
     if (achievements.length) saved.achievements = achievements;
+    if (customerHistory && Object.keys(customerHistory).length) saved.customerHistory = customerHistory;
     if (perks && Object.keys(perks).length) saved.perks = perks;
     if (perkChoicePending) saved.perkChoicePending = true;
     if (runStartingCash) saved.runStartingCash = runStartingCash;
@@ -3144,7 +3149,7 @@
       saved.extraLocation = extraLocation ?? null;
     }
     saved.sites = runSites(state);
-    // The experiment leaves no trace in a save while it is off.
+    // The queue and its orders only persist while the customer desk is open.
     if (!saved.customers?.enabled) delete saved.customers;
     return JSON.stringify(saved);
   }
@@ -3244,6 +3249,10 @@
     }
     if (Array.isArray(raw.achievements)) {
       s.achievements = [...new Set(raw.achievements.filter(id => ACHIEVEMENT_IDS.has(id)))];
+    }
+    for (const { id } of CONTRACTS) {
+      const completed = raw.customerHistory?.[id]?.completed;
+      if (Number.isSafeInteger(completed) && completed > 0) s.customerHistory[id] = { completed };
     }
     const machines = raw.machines && typeof raw.machines === 'object' ? raw.machines : {};
     const coolers = raw.coolers && typeof raw.coolers === 'object' ? raw.coolers : {};

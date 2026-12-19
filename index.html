@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="design-assets.css">
-  <link rel="stylesheet" href="room-scene.css?v=436f7aa132ba07a78387dbd5882167e6bcec5bc2">
+  <link rel="stylesheet" href="room-scene.css?v=26b6480ddb5a76138bbfc0924fba5fb6e3dcd97c">
   <link rel="stylesheet" href="shell.css">
 </head>
 <body class="game-screen">
@@ -400,6 +400,11 @@
       <ul class="customer-list" id="customer-jobs" aria-labelledby="customer-jobs-title"></ul>
       <h3 id="customer-waiting-title">Waiting at the door</h3>
       <ul class="customer-list" id="customer-waiting" aria-labelledby="customer-waiting-title"></ul>
+      <section id="customer-book" aria-labelledby="customer-book-title" hidden>
+        <h3 id="customer-book-title">Customer book</h3>
+        <dl class="customer-ledger" id="customer-book-list" hidden></dl>
+        <p class="customer-note" id="customer-book-note" hidden>Earlier bookings are included in contract earnings. New entries show who booked them.</p>
+      </section>
     </div>
   </dialog>
 
@@ -455,13 +460,13 @@
   <div id="fire-flash" aria-hidden="true" hidden></div>
 
   <script src="ads-config.js"></script>
-  <script src="economy.js?v=436f7aa132ba07a78387dbd5882167e6bcec5bc2"></script>
+  <script src="economy.js?v=26b6480ddb5a76138bbfc0924fba5fb6e3dcd97c"></script>
   <script src="backup.js"></script>
-  <script src="preview.js?v=436f7aa132ba07a78387dbd5882167e6bcec5bc2"></script>
+  <script src="preview.js?v=26b6480ddb5a76138bbfc0924fba5fb6e3dcd97c"></script>
   <script src="icons-ui.js"></script>
-  <script src="room-scene.js?v=436f7aa132ba07a78387dbd5882167e6bcec5bc2"></script>
+  <script src="room-scene.js?v=26b6480ddb5a76138bbfc0924fba5fb6e3dcd97c"></script>
   <script src="room-snapshot.js"></script>
   <script src="shell.js"></script>
-  <script src="game.js?v=436f7aa132ba07a78387dbd5882167e6bcec5bc2"></script>
+  <script src="game.js?v=26b6480ddb5a76138bbfc0924fba5fb6e3dcd97c"></script>
 </body>
 </html>

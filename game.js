@@ -3315,7 +3315,7 @@
     const announcer = $('customer-announcement'), toggle = $('customers-toggle');
     const contracts = new Map(E.CONTRACTS.map(def => [def.id, def]));
     const cards = new Map();
-    let shownKey = '', phases = new Map(), lastSummary = '';
+    let shownKey = '', phases = new Map(), lastSummary = '', bookKey = '';
     const on = () => channel.preview && !!state?.customers?.enabled;
     const cafeReturn = 'The gaming café is back for another Tournament Night.';
     const pct = value => Math.round(value * 100) + '%';
@@ -3547,6 +3547,31 @@
       shownKey = key;
     }
 
+    function paintCustomerBook() {
+      const counts = E.CONTRACTS.map(def => state.customerHistory?.[def.id]?.completed || 0);
+      const completed = state.customers.counters.completed;
+      const key = [completed, ...counts].join(',');
+      if (bookKey === key) return;
+      bookKey = key;
+      const rows = [];
+      for (const [i, def] of E.CONTRACTS.entries()) {
+        const n = counts[i];
+        if (!n) continue;
+        const unit = def.id === 'lan' ? 'Tournament Night' : 'booking';
+        const row = make('div');
+        row.dataset.customerType = def.id;
+        row.append(make('dt', null, def.customer), make('dd', null,
+          n === 1 ? '1 ' + unit : `${n.toLocaleString('en-US')} ${unit}s · Regular`));
+        rows.push(row);
+      }
+      const olderBookings = completed > counts.reduce((a, b) => a + b, 0);
+      const list = $('customer-book-list');
+      list.replaceChildren(...rows);
+      setHidden(list, !rows.length);
+      setHidden($('customer-book-note'), !olderBookings);
+      setHidden($('customer-book'), !rows.length && !olderBookings);
+    }
+
     function paintLedger(st) {
       const c = state.customers;
       setText($('ledger-passive'), `${rate(st.spotIncome)} reaches your balance now`);
@@ -3557,6 +3582,7 @@
       setText($('ledger-earned'), c.counters.paid > 0
         ? `${money(c.counters.paid)} paid for ${c.counters.completed} ${c.counters.completed === 1 ? 'job' : 'jobs'}, ${money(Math.max(0, extra))} above normal`
         : 'None yet: a job pays when it finishes');
+      paintCustomerBook();
     }
 
     function summaryText(st) {
