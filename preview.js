@@ -6,7 +6,7 @@
 
   function createChannel(release, playtest) {
     const preview = release !== 'live';
-    const scenario = release === 'preview' && ['nine-towers', 'nine-towers-lights', 'cafe-setup'].includes(playtest) ? playtest : null;
+    const scenario = release === 'preview' && ['nine-towers', 'nine-towers-lights', 'cafe-setup', 'cafe-regular'].includes(playtest) ? playtest : null;
     function key(name) {
       if (scenario) return name + '-preview-' + scenario;
       return preview ? name + '-preview' : name;
@@ -16,7 +16,8 @@
       const state = economy.newState(now);
       if (!scenario) return state;
 
-      const inventory = scenario === 'cafe-setup' ? [
+      const cafe = scenario === 'cafe-setup' || scenario === 'cafe-regular';
+      const inventory = cafe ? [
         ['machine', 'laptop', 10], ['machine', 'tower', 5], ['cooler', 'fan', 2],
         ['cooler', 'ac', 1], ['staff', 'sysadmin', 1],
       ] : [
@@ -29,10 +30,12 @@
         economy.earn(state, economy.bulkCost(state, kind, id, count));
         if (!economy.buyMany(state, kind, id, count).ok) throw new Error('Invalid playtest purchase: ' + id);
       }
-      if (scenario === 'cafe-setup') {
+      if (cafe) {
         economy.setCustomersEnabled(state, true);
         const customers = state.customers;
-        customers.waiting.push({ id: ++customers.seq, type: 'lan' });
+        const ticket = { id: ++customers.seq, type: 'lan' };
+        if (scenario === 'cafe-regular') ticket.cafeVisit = 1;
+        customers.waiting.push(ticket);
         customers.counters.arrived++;
         customers.nextIn = economy.CUSTOMERS.gapSeconds[1];
       } else {

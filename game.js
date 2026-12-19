@@ -3317,6 +3317,7 @@
     const cards = new Map();
     let shownKey = '', phases = new Map(), lastSummary = '';
     const on = () => channel.preview && !!state?.customers?.enabled;
+    const cafeReturn = 'The gaming café is back for another Tournament Night.';
     const pct = value => Math.round(value * 100) + '%';
     const staffName = id => E.lookup('staff', id).name;
     const machineName = (id, n) => E.lookup('machine', id).name + (n === 1 ? '' : 's');
@@ -3458,7 +3459,7 @@
         const result = E.acceptCustomer(state, ticket.id, tapRate());
         if (!result.ok) return;
         log(`Accepted ${def.name} for the ${def.customer.toLowerCase()}.`, 'good');
-        if (channel.playtest === 'cafe-setup' && ticket.type === 'lan') {
+        if ((channel.playtest === 'cafe-setup' || channel.playtest === 'cafe-regular') && ticket.type === 'lan') {
           dialog.close();
           window.GameShell?.close();
         }
@@ -3467,7 +3468,9 @@
         if (E.declineCustomer(state, ticket.id)) log(`Declined ${def.name}. The ${def.customer.toLowerCase()} left.`);
       }));
       actions.append(accept, decline);
-      li.append(make('h4', null, def.name), make('p', 'customer-who', def.customer), needList, pay, note, actions);
+      li.append(make('h4', null, def.name), make('p', 'customer-who', def.customer));
+      if (ticket.cafeVisit === 2) li.append(make('p', 'customer-note', '“We’re back! Can we book those towers again?”'));
+      li.append(needList, pay, note, actions);
       return { li, update(st) {
         const q = E.customerQuote(state, ticket.id, tapRate());
         if (!q) return;
@@ -3507,7 +3510,8 @@
       }));
       const actions = make('div', 'customer-actions');
       actions.append(cancel);
-      li.append(make('h4', null, def.name), make('p', 'customer-who', def.customer), bar, status, fix, pay, actions);
+      const customer = job.cafeVisit === 2 ? def.customer + ' · Second booking' : def.customer;
+      li.append(make('h4', null, def.name), make('p', 'customer-who', customer), bar, status, fix, pay, actions);
       return { li, update(st) {
         const live = state.customers.jobs.find(j => j.id === job.id);
         if (!live) return;
@@ -3559,6 +3563,8 @@
       const c = state.customers;
       const waiting = c.waiting.length ? `${c.waiting.length} waiting` : '';
       const job = c.jobs[0];
+      const cafeIsBack = c.waiting.some(ticket => ticket.cafeVisit === 2);
+      if (cafeIsBack && !job) return cafeReturn;
       if (!job) return waiting ? `${c.waiting.length === 1 ? 'A customer is' : waiting.replace(' waiting', ' customers are')} waiting.` : 'Waiting for the first customer.';
       const view = E.customerJobStatus(state, job, st);
       const name = contracts.get(job.type).name;
@@ -3567,7 +3573,7 @@
         : `${name} ${pct(view.progress)}`;
       const more = c.jobs.length > 1 ? ' · 1 more job' : '';
       const reserved = st.customerShare > 0 ? ` · ${pct(st.customerShare)} of machines reserved` : '';
-      return first + more + reserved + (waiting ? ' · ' + waiting : '');
+      return first + more + reserved + (waiting ? ' · ' + waiting : '') + (cafeIsBack ? ' · Café is back' : '');
     }
 
     function announce(text) {
@@ -3578,8 +3584,13 @@
     function report(st) {
       for (const notice of E.takeCustomerNotices(state)) {
         if (notice.type === 'arrived') {
-          log(`A customer walked in: ${notice.def.customer}, ${notice.def.name}.`);
-          announce(`Customer waiting: ${notice.def.name}.`);
+          if (notice.ticket.cafeVisit === 2) {
+            log(cafeReturn, 'good');
+            feel.showMoment(cafeReturn, false);
+          } else {
+            log(`A customer walked in: ${notice.def.customer}, ${notice.def.name}.`);
+            announce(`Customer waiting: ${notice.def.name}.`);
+          }
         } else if (notice.type === 'order-accepted' || notice.type === 'order-cooling') {
           const accepted = notice.type === 'order-accepted';
           const items = !accepted && notice.coolers.map(c => c.count + ' × ' + E.lookup('cooler', c.id).name).join(', ');
@@ -3706,7 +3717,7 @@
         waiting: c.waiting.map(ticket => {
           const def = contracts.get(ticket.type), status = ticketReady(ticket, st, now);
           return { id: ticket.id, type: ticket.type, ready: status.ready === 'ok' ? 'ok' : status.ready + ':' + status.reason,
-            label: `${def.customer} is waiting: ${def.name}. ${status.note} Open Customers.` };
+            label: `${ticket.cafeVisit === 2 ? cafeReturn : def.customer + ' is waiting: ' + def.name + '.'} ${status.note} Open Customers.` };
         }),
         jobs: c.jobs.map(job => {
           const def = contracts.get(job.type), view = E.customerJobStatus(state, job, st);

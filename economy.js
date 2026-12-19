@@ -1513,6 +1513,9 @@
     const c = state.customers;
     const waiting = new Set(c.waiting.map(t => t.type));
     let pool = contractPool(state);
+    if (c.waiting.some(t => t.cafeVisit) || c.jobs.some(j => j.cafeVisit)) {
+      pool = pool.filter(def => def.id !== 'lan');
+    }
     if (pool.some(def => !waiting.has(def.id))) pool = pool.filter(def => !waiting.has(def.id));
     // The very first customer brings a job with no requirements, so the first contract can't pause.
     if (c.counters.arrived === 0 && pool.some(def => !Object.keys(def.needs).length)) {
@@ -1520,19 +1523,27 @@
     }
     if (!pool.length) return null;
     const def = pool[Math.min(pool.length - 1, Math.floor(rng() * pool.length))];
+    return queueCustomer(state, def);
+  }
+
+  function queueCustomer(state, def, cafeVisit) {
+    const c = state.customers;
     if (c.waiting.length >= CUSTOMERS.maxWaiting) {
-      const replaced = c.waiting.shift();
+      // Keep the café's booked visit at the door until the player answers, even after a long absence.
+      const oldest = c.waiting.findIndex(ticket => !ticket.cafeVisit);
+      const [replaced] = c.waiting.splice(oldest, 1);
       if (c.managerReview?.ticketId === replaced.id) delete c.managerReview;
       c.counters.replaced++;
     }
     const ticket = { id: ++c.seq, type: def.id };
+    if (cafeVisit) ticket.cafeVisit = cafeVisit;
     c.waiting.push(ticket);
     c.counters.arrived++;
     noteCustomer(state, { type: 'arrived', ticket, def });
     return ticket;
   }
 
-  // Arrivals follow the clock, live or away. Nothing expires; a fourth customer replaces the oldest.
+  // Arrivals follow the clock, live or away. A fourth walk-in replaces the oldest ordinary ticket.
   function tickCustomers(state, seconds, rng = Math.random) {
     const c = state.customers;
     if (!c?.enabled || state.perkChoicePending || !(seconds > 0) || machineCount(state) === 0) return;
@@ -1627,6 +1638,7 @@
     if (c.managerReview?.ticketId === ticketId) delete c.managerReview;
     const job = { id: ticketId, type: quote.def.id, share: quote.share, rate,
       work, done: 0, prepLeft: quote.prep, prep: quote.prep };
+    if (quote.ticket.cafeVisit) job.cafeVisit = quote.ticket.cafeVisit;
     c.jobs.push(job);
     c.counters.accepted++;
     return job;
@@ -1885,6 +1897,7 @@
         c.counters.extra += amount - job.work;
         paid += amount;
         noteCustomer(state, { type: 'completed', job, def: CONTRACT_BY_ID[job.type], amount, extra: amount - job.work });
+        if (job.cafeVisit === 1) queueCustomer(state, CONTRACT_BY_ID.lan, 2);
       }
     }
     return paid;
@@ -1900,8 +1913,17 @@
     const seq = count(raw.seq);
     const ids = new Set();
     const valid = t => t && CONTRACT_BY_ID[t.type] && Number.isSafeInteger(t.id) && t.id > 0 && t.id <= seq && !ids.has(t.id) && ids.add(t.id);
+    let restoredCafeVisit = false;
+    function restoreTicket(t) {
+      const ticket = { id: t.id, type: t.type };
+      if (!restoredCafeVisit && t.type === 'lan' && (t.cafeVisit === 1 || t.cafeVisit === 2)) {
+        ticket.cafeVisit = t.cafeVisit;
+        restoredCafeVisit = true;
+      }
+      return ticket;
+    }
     const waiting = (Array.isArray(raw.waiting) ? raw.waiting : []).filter(valid).slice(-CUSTOMERS.maxWaiting)
-      .map(t => ({ id: t.id, type: t.type }));
+      .map(restoreTicket);
     const jobs = [];
     let share = 0;
     for (const j of Array.isArray(raw.jobs) ? raw.jobs : []) {
@@ -1913,7 +1935,7 @@
       const work = nonNegative(j.work);
       if (!(work > 0)) continue;
       share += jobShare;
-      const job = { id: j.id, type: j.type, share: jobShare, rate: j.rate, work, done: Math.min(work, nonNegative(j.done)),
+      const job = { ...restoreTicket(j), share: jobShare, rate: j.rate, work, done: Math.min(work, nonNegative(j.done)),
         prepLeft: Math.min(def.prep, nonNegative(j.prepLeft)), prep: Math.min(def.prep, nonNegative(j.prep) || def.prep) };
       if (nonNegative(j.coolingSpent)) job.coolingSpent = Math.min(Number.MAX_SAFE_INTEGER, j.coolingSpent);
       jobs.push(job);
