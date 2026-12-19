@@ -3456,7 +3456,12 @@
       accept.setAttribute('aria-describedby', noteId);
       accept.addEventListener('click', () => act(() => {
         const result = E.acceptCustomer(state, ticket.id, tapRate());
-        if (result.ok) log(`Accepted ${def.name} for the ${def.customer.toLowerCase()}.`, 'good');
+        if (!result.ok) return;
+        log(`Accepted ${def.name} for the ${def.customer.toLowerCase()}.`, 'good');
+        if (channel.playtest === 'cafe-setup' && ticket.type === 'lan') {
+          dialog.close();
+          window.GameShell?.close();
+        }
       }));
       decline.addEventListener('click', () => act(() => {
         if (E.declineCustomer(state, ticket.id)) log(`Declined ${def.name}. The ${def.customer.toLowerCase()} left.`);
