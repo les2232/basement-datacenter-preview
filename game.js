@@ -655,11 +655,12 @@
     buyPlain(card, count);
   }
 
-  // Laptops installed together start earning on the same production tick.
+  // The first pending slot and any laptops bought with it light up on the same credit.
+  const laptopStartingFlags = ['firstLaptopStarting', 'secondLaptopStarting', 'thirdLaptopStarting'];
   function startLaptopScreens(previousCount) {
-    if (state.location !== 'basement' || previousCount >= 2 || state.machines.laptop <= previousCount) return false;
-    if (previousCount === 0) state.flags.firstLaptopStarting = true;
-    else state.flags.secondLaptopStarting = true;
+    const flag = laptopStartingFlags[previousCount];
+    if (!flag || state.location !== 'basement' || state.machines.laptop <= previousCount) return false;
+    state.flags[flag] = true;
     return true;
   }
 
@@ -1284,7 +1285,8 @@
     const stage = roomStageThresholds.filter(count => fleet >= count).length;
     if (el.room.dataset.stage !== String(stage)) el.room.dataset.stage = String(stage);
     const animate = (animateStartingRoom || !!roomKey) && !feel.reduced();
-    const litLaptops = state.flags.firstLaptopStarting ? 0 : state.flags.secondLaptopStarting ? 1 : 2;
+    const firstPending = laptopStartingFlags.findIndex(flag => state.flags[flag]);
+    const litLaptops = firstPending < 0 ? laptopStartingFlags.length : firstPending;
     dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st), litLaptops);
     roomKey = state.location;
     animateStartingRoom = false;
@@ -2676,8 +2678,9 @@
     const report = E.catchUp(state, now, { live, countLive: live && inGame, allowSpawn: allowSpawn && inGame });
     // A tap or price change can move the balance before a new laptop earns anything.
     if (report.earned > 0) {
-      if (state.flags.firstLaptopStarting) delete state.flags.firstLaptopStarting;
-      if (state.flags.secondLaptopStarting) delete state.flags.secondLaptopStarting;
+      for (const flag of laptopStartingFlags) {
+        if (state.flags[flag]) delete state.flags[flag];
+      }
     }
     if (!live && !suspended && state.priorityWasFlying) {
       report.priorityLapsed = true;

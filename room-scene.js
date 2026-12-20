@@ -2409,7 +2409,7 @@
     // customers: the read-only view of walk-in customers from the game, or null when they are
     // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
-    function render(state,stage,drops,customers=null,litLaptops=2) {
+    function render(state,stage,drops,customers=null,litLaptops=slots.laptop.length) {
       const locationChanged=lastLocation!==state.location;
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
       let changed=locationChanged || showFlyer!==cafeFlyer;
@@ -2509,7 +2509,7 @@
         }else if(g.badge){g.badge.remove();g.badge=null;}
         g.count=n;
       }
-      const screenCount=state.location==='basement'?Math.min(2,laptops.sprites.length):0;
+      const screenCount=state.location==='basement'?laptops.sprites.length:0;
       const litScreens=Math.min(screenCount,litLaptops);
       while(laptopScreens.length>screenCount) laptopScreens.pop().remove();
       for(let slot=0;slot<screenCount;slot++) {
@@ -2541,7 +2541,10 @@
         const labels={laptop:'Old Laptop',tower:'Desktop Tower',rack:'Rack Server',gpu:'GPU Rig',cluster:'AI Training Cluster',mainframe:'Quantum Mainframe',exascale:'Exascale Array',ac:'Window AC',fan:'Box Fan',liquid:'Liquid Loop',sibling:'Little Sibling',sysadmin:'Sysadmin',manager:'Purchasing Manager'};
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
           const count=groups.get(id).count;
-          if(id==='laptop' && litScreens) return labels[id]+' ×'+count+(litScreens===2?', first two screens lit':', first screen lit');
+          if(id==='laptop' && litScreens) {
+            const description=['first screen lit','first two screens lit','first three screens lit'][litScreens-1];
+            return labels[id]+' ×'+count+', '+description;
+          }
           if(id==='tower' && towerBankCount) {
             const drawn=5*towerBankCount;
             const bankLabel=towerBankCount===1?'one wired bank':'two wired banks';

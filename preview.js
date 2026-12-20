@@ -6,7 +6,7 @@
 
   function createChannel(release, playtest) {
     const preview = release !== 'live';
-    const scenarios = ['nine-towers', 'nine-towers-lights', 'cafe-setup', 'cafe-regular', 'first-laptop', 'first-laptop-screen', 'second-laptop-screen'];
+    const scenarios = ['nine-towers', 'nine-towers-lights', 'cafe-setup', 'cafe-regular', 'first-laptop', 'first-laptop-screen', 'second-laptop-screen', 'third-laptop-screen'];
     const scenario = release === 'preview' && scenarios.includes(playtest) ? playtest : null;
     function key(name) {
       if (scenario) return name + '-preview-' + scenario;
@@ -18,8 +18,8 @@
       if (!scenario || scenario === 'first-laptop' || scenario === 'first-laptop-screen') return state;
 
       const cafe = scenario === 'cafe-setup' || scenario === 'cafe-regular';
-      const secondLaptop = scenario === 'second-laptop-screen';
-      const inventory = secondLaptop ? [['machine', 'laptop', 1]] : cafe ? [
+      const workingLaptops = { 'second-laptop-screen': 1, 'third-laptop-screen': 2 }[scenario];
+      const inventory = workingLaptops ? [['machine', 'laptop', workingLaptops]] : cafe ? [
         ['machine', 'laptop', 10], ['machine', 'tower', 5], ['cooler', 'fan', 2],
         ['cooler', 'ac', 1], ['staff', 'sysadmin', 1],
       ] : [
@@ -41,8 +41,8 @@
         customers.counters.arrived++;
         customers.nextIn = economy.CUSTOMERS.gapSeconds[1];
       } else {
-        economy.earn(state, economy.cost(state, 'machine', secondLaptop ? 'laptop' : 'tower'));
-        if (secondLaptop) state.flags.firstLaptop = true;
+        economy.earn(state, economy.cost(state, 'machine', workingLaptops ? 'laptop' : 'tower'));
+        if (workingLaptops) state.flags.firstLaptop = true;
       }
       Object.assign(state.flags, economy.legacyTipFlags(state));
       return state;
