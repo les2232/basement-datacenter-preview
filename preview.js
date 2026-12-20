@@ -6,7 +6,9 @@
 
   function createChannel(release, playtest) {
     const preview = release !== 'live';
-    const fundedLaptopCounts = { 'second-laptop-screen': 1, 'third-laptop-screen': 2, 'fourth-laptop-screen': 3 };
+    const fundedLaptopCounts = {
+      'second-laptop-screen': 1, 'third-laptop-screen': 2, 'fourth-laptop-screen': 3, 'fifth-laptop-screen': 4,
+    };
     const scenarios = ['nine-towers', 'nine-towers-lights', 'cafe-setup', 'cafe-regular', 'first-laptop', 'first-laptop-screen',
       ...Object.keys(fundedLaptopCounts)];
     const scenario = release === 'preview' && scenarios.includes(playtest) ? playtest : null;

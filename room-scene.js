@@ -1041,10 +1041,12 @@
         +rect(0,h*.42,w,4,'#e2b84f')+stripe+rect(-6,-11,w+12,8,'#5f7a8c',3));
   }
 
-  // The basement workbench gains a narrow leaf for its fourth laptop. Its front
-  // edge stops short of the towers' floor space.
-  const benchLeaf=[148,176,32,28,37];
-  function studio(loc, decor, customers=false, cafeFlyer=false, extendedBench=false){
+  // The fifth laptop turns the bench into an L, keeping the aisle beside the towers open.
+  const benchLeaves=[[148,176,32,28,37],[150,152,30,24,37]];
+  function benchLeafCount(location,laptops=0) {
+    return location==='basement'?Math.max(0,Math.min(laptops-slots.laptop.length,benchLeaves.length)):0;
+  }
+  function studio(loc, decor, customers=false, cafeFlyer=false, leafCount=0){
     const {draw, rug} = studios[loc];
     const fittings = roomFittings[loc];
     let art = shell(loc) + draw(customers);
@@ -1063,8 +1065,7 @@
       +bench(54,174,94,40,33)+carton(64,182,0,19,14,15)
       +tile(127,181,13,13,37.3,'#e0cfb2')+tile(129,183,9,1,37.4,'#a1948c')
       +(decor.desk ? decorLayer(loc,'desk',decor.desk,at(propArt[decor.desk](),140,207,37.5,.54)) : at(rect(-2,-4,4,4,'#cc9077',.7)+ellipse(0,-4,2.3,1,'#f4cda1')+traced('M2 -4q4 0 2 2','none','#c88973',1),141,179,37));
-    if (extendedBench) {
-      const [u,v,w,d,top]=benchLeaf;
+    for (const [u,v,w,d,top] of benchLeaves.slice(0,leafCount).reverse()) {
       art+=bench(u,v,w,d,top-4);
     }
     if (cafeFlyer) art += tournamentFlyer();
@@ -1087,7 +1088,7 @@
     sysadmin:[[175,134]],sibling:[[97,222]],liquid:[[271,141]],manager:[[227,224]],
     laptop:[[58,185,37],[89,185,37],[118,185,37]],tower:[[160,205],[182,205]],fan:[[27,253],[55,253]],
   };
-  const basementLaptops=[...slots.laptop,[149,184,37]];
+  const basementLaptops=[...slots.laptop,[149,184,37],[151,153,37]];
   function roomSlots(id,location) {
     return id==='laptop' && location==='basement'?basementLaptops:slots[id];
   }
@@ -1489,7 +1490,7 @@
       if(!grids.has(key)) {
         const forVisitor=key.startsWith('visitor');
         const baked=[...furniture.common,...(furniture[location]||[]),...(forVisitor?stageClutter:[])], solid=[], onTop=[];
-        if(location==='basement' && counts.laptop>=basementLaptops.length) baked.push(benchLeaf);
+        baked.push(...benchLeaves.slice(0,benchLeafCount(location,counts.laptop)));
         if(view.plant) baked.push(decorPlant);
         else if(location==='office') baked.push(officePlant);
         for(const [id,n] of Object.entries(counts)) {
@@ -1766,7 +1767,7 @@
       (kind==='led'?circuit:frame).append(node);
       return node;
     }
-    let signLight, customersOn=false, cafeFlyer=false, extendedBench=false;
+    let signLight, customersOn=false, cafeFlyer=false, leafCount=0;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
     const markers = new Map();
@@ -1775,9 +1776,9 @@
       let cached=backgrounds.get(loc);
       // Retain one image per location, even after many previews. The image is
       // rasterized once, below the equipment and outside its live update loop.
-      const key=decorKey+(customersOn?'|door':'')+(cafeFlyer?'|cafe-flyer':'')+(extendedBench?'|bench-leaf':'');
+      const key=decorKey+(customersOn?'|door':'')+(cafeFlyer?'|cafe-flyer':'')+'|leaves:'+leafCount;
       if (!cached || cached.key!==key) {
-        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,cafeFlyer,extendedBench)+'</svg>';
+        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,cafeFlyer,leafCount)+'</svg>';
         cached={key,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
         backgrounds.set(loc,cached);
       }
@@ -2428,10 +2429,10 @@
     function render(state,stage,drops,customers=null,litLaptops=basementLaptops.length) {
       const locationChanged=lastLocation!==state.location;
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
-      const showLeaf=state.location==='basement' && state.machines.laptop>=basementLaptops.length;
-      let changed=locationChanged || showFlyer!==cafeFlyer || showLeaf!==extendedBench;
+      const leaves=benchLeafCount(state.location,state.machines.laptop);
+      let changed=locationChanged || showFlyer!==cafeFlyer || leaves!==leafCount;
       cafeFlyer=showFlyer;
-      extendedBench=showLeaf;
+      leafCount=leaves;
       const doorChanged=!!customers!==customersOn;
       if(doorChanged){
         customersOn=!!customers;
@@ -2560,7 +2561,7 @@
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
           const count=groups.get(id).count;
           if(id==='laptop' && litScreens) {
-            const description=['first screen lit','first two screens lit','first three screens lit','first four screens lit'][litScreens-1];
+            const description=['first screen lit','first two screens lit','first three screens lit','first four screens lit','first five screens lit'][litScreens-1];
             return labels[id]+' ×'+count+', '+description;
           }
           if(id==='tower' && towerBankCount) {
