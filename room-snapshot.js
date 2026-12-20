@@ -14,6 +14,7 @@
   function appendAccents(equipment, room, bounds) {
     const ns = equipment.namespaceURI;
     for (const lamp of room.querySelectorAll('.doll-led, .doll-rotor')) {
+      if (getComputedStyle(lamp).display === 'none') continue;
       const x = bounds.x + bounds.width * parseFloat(lamp.style.left) / 100;
       const y = bounds.y + bounds.height * parseFloat(lamp.style.top) / 100;
       const size = bounds.width * parseFloat(lamp.style.width) / 100;

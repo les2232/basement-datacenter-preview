@@ -29,6 +29,12 @@
 .doll-effect { position:absolute; display:block; pointer-events:none; }
 .doll-lights { position:absolute; inset:0; pointer-events:none; }
 .doll-led { border-radius:50%; background:#b8f8d3; }
+/* The basement laptop's display supplies its steady light. A customer's
+   existing coloured indicator still appears when a job uses the machine. */
+#room[data-location="basement"] .doll-lights:not(.doll-lights-job) .doll-laptop-led { display:none; }
+.doll-laptop-glow { transition:opacity .65s ease-out; }
+body.effects-reduced .doll-laptop-glow, body.effects-paused .doll-laptop-glow,
+#room.outside-view .doll-laptop-glow { transition:none; }
 .doll-neon { border-radius:50%; background:radial-gradient(ellipse,#fed6a326,transparent 70%); }
 .doll-rotor { transform:matrix(.9,.39,0,1,0,0); }
 .doll-rotor svg { display:block; width:100%; height:100%; transform-origin:50% 50%; }
@@ -70,6 +76,7 @@ body.effects-reduced .doll-local-haze { display:none; }
 body.effects-reduced #room .doll-picture *, body.effects-reduced #room::after,
 body.effects-paused #room .doll-picture *, #room.outside-view .doll-picture * { animation: none !important; }
 @media (prefers-reduced-motion: reduce) {
+  .doll-laptop-glow { transition:none; }
   .doll-local-haze { display:none; }
   #room .doll-picture *, #room::after { animation:none !important; }
 }

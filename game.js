@@ -659,6 +659,7 @@
     // After a successful purchase, equality means the player started with zero laptops, even for a bulk buy.
     if (id !== 'laptop' || state.machines.laptop !== bought || state.flags.firstLaptop ||
         state.runs !== 0 || state.location !== 'basement' || state.fireRunBurned) return;
+    state.flags.firstLaptopStarting = true;
     if (document.body.classList.contains('compact-play') && window.GameShell?.panel === 'shop') {
       window.GameShell.close();
     }
@@ -1275,7 +1276,7 @@
     const stage = roomStageThresholds.filter(count => fleet >= count).length;
     if (el.room.dataset.stage !== String(stage)) el.room.dataset.stage = String(stage);
     const animate = (animateStartingRoom || !!roomKey) && !feel.reduced();
-    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st));
+    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st), !state.flags.firstLaptopStarting);
     roomKey = state.location;
     animateStartingRoom = false;
   }
@@ -2660,6 +2661,8 @@
     if (!live) recentTaps.length = 0;
     const inGame = !modalOpen();
     const report = E.catchUp(state, now, { live, countLive: live && inGame, allowSpawn: allowSpawn && inGame });
+    // A tap or price change can move the balance before the laptop earns anything.
+    if (state.flags.firstLaptopStarting && report.earned > 0) delete state.flags.firstLaptopStarting;
     if (!live && !suspended && state.priorityWasFlying) {
       report.priorityLapsed = true;
       delete state.priorityWasFlying;

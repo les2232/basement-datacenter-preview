@@ -375,6 +375,18 @@
     return screen+block(0,4,0,26,15,1.5,['#9da69e','#68787c','#53636d'])
       +tile(2,5,22,6,1.7,'#55626d')+tile(10,14,6,3,1.7,'#bdc0ae');
   }
+  function firstLaptopScreen() {
+    // The other laptops share their baked sprite. Only this glass changes as the
+    // first machine earns, on the same angled plane as the original display.
+    const screen = create('g', {'aria-hidden':'true', 'pointer-events':'none'});
+    const darkGlass = rect(1.3,1.1,19,11,'#25343c',.6);
+    const workingGlass = rect(1.3,1.1,19,11,'url(#doll-laptop-phosphor)',.6)
+      + traced('M4.2 4.3l2.8 2-2.8 1.9m5.5.1h3.1','none','#29625c',1.5);
+    screen.innerHTML = face('front',2,4.1,17,darkGlass)
+      + '<g class="doll-laptop-glow">' + ellipse(5,-4,24,17,'url(#doll-laptop-halo)')
+      + tile(2,5,22,6,1.7,'#baffdb45') + face('front',2,4.1,17,workingGlass) + '</g>';
+    return screen;
+  }
   function tower() {
     let a=block(0,0,0,17,25,33,cream);
     a+=face('front',0,25.1,33,rect(2,3,13,4,'#7f8184',.8)+rect(3,4,9,1,'#bbb9a8')+rect(2,10,12,2,'#a59e91')+ellipse(12,18,1.7,1.7,'#76ae9b')+range(4,i=>rect(3,23+i*1.5,10,.6,'#8a8983')));
@@ -1084,6 +1096,8 @@
     // model lets the browser cache its fine detail across instances and HUD updates.
     const sprites=withSprites?Object.entries(spriteArt).map(([id,draw])=>spriteImage(id,draw)).join(''):'';
     return '<defs>'+sprites+
+      '<linearGradient id="doll-laptop-phosphor" x2="0" y2="1"><stop stop-color="#edffe3"/><stop offset="1" stop-color="#83edbf"/></linearGradient>'+
+      '<radialGradient id="doll-laptop-halo"><stop stop-color="#c4ffcf" stop-opacity=".48"/><stop offset="1" stop-color="#b4ffce" stop-opacity="0"/></radialGradient>'+
       '<linearGradient id="room-penthouse-dusk" x2="0" y2="1"><stop stop-color="#b7abb9"/><stop offset=".65" stop-color="#ecc5a7"/><stop offset="1" stop-color="#dfa485"/></linearGradient>'+
       '<linearGradient id="room-lava-sky" x2="0" y2="1"><stop stop-color="#735669"/><stop offset=".7" stop-color="#dc916e"/><stop offset="1" stop-color="#f2bc86"/></linearGradient>'+
       '<linearGradient id="room-night" x2=".3" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#373c64"/><stop offset="1" stop-color="#bd8690"/></linearGradient>'+
@@ -1818,6 +1832,7 @@
     const room = container.parentElement;
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
     const towers = groups.get('tower');
+    let laptopScreen = null;
     const sheetScrim = document.getElementById('sheet-scrim');
     let bankPowerPending = false;
 
@@ -2394,7 +2409,7 @@
     // customers: the read-only view of walk-in customers from the game, or null when they are
     // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
-    function render(state,stage,drops,customers=null) {
+    function render(state,stage,drops,customers=null,laptopEarning=true) {
       const locationChanged=lastLocation!==state.location;
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
       let changed=locationChanged || showFlyer!==cafeFlyer;
@@ -2448,6 +2463,7 @@
         if(indicator && !g.light){
           const [u,v,z=0]=marks[0], [dx,dy,dz]=indicator;
           g.light=light(id==='fan'?'rotor':'led',u+dx,v+dy,z+dz,id==='fan'?14:3);
+          if (id==='laptop') g.light.classList.add('doll-laptop-led');
         }else if(!indicator && g.light){
           g.light.remove();g.light=null;
         }
@@ -2493,6 +2509,21 @@
         }else if(g.badge){g.badge.remove();g.badge=null;}
         g.count=n;
       }
+      if (state.location==='basement' && state.machines.laptop>0) {
+        if (!laptopScreen) {
+          laptopScreen=firstLaptopScreen();
+          groups.get('laptop').sprites[0].firstElementChild.append(laptopScreen);
+        }
+        const mode=laptopEarning?'lit':'dim';
+        if (laptopScreen.getAttribute('data-laptop-screen')!==mode) {
+          laptopScreen.setAttribute('data-laptop-screen',mode);
+          laptopScreen.querySelector('.doll-laptop-glow').setAttribute('opacity',laptopEarning?'1':'0');
+          changed=true;
+        }
+      } else if (laptopScreen) {
+        laptopScreen.remove();
+        laptopScreen=null;
+      }
       const siblingRate=window.Economy.lookup('staff','sibling')?.jobsPerSecond[state.staff.sibling-1]||0;
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
       const now=performance.now();
@@ -2508,6 +2539,7 @@
         const labels={laptop:'Old Laptop',tower:'Desktop Tower',rack:'Rack Server',gpu:'GPU Rig',cluster:'AI Training Cluster',mainframe:'Quantum Mainframe',exascale:'Exascale Array',ac:'Window AC',fan:'Box Fan',liquid:'Liquid Loop',sibling:'Little Sibling',sysadmin:'Sysadmin',manager:'Purchasing Manager'};
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
           const count=groups.get(id).count;
+          if(id==='laptop' && laptopScreen && laptopEarning) return labels[id]+' ×'+count+', first screen lit';
           if(id==='tower' && towerBankCount) {
             const drawn=5*towerBankCount;
             const bankLabel=towerBankCount===1?'one wired bank':'two wired banks';
