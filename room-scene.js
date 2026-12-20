@@ -129,6 +129,22 @@
       +rect(7,6,11,14,'#eee3a7')+rect(9,5,4,2,'#c6896c')
       +traced('M28 5v10l-3 2M38 7v12l3 2','none','#657c7b',2.7)+rect(2,29,46,3,'#866458');
   }
+  function tournamentFlyer() {
+    // A small notice board is clamped to the tower-side end of the existing workbench.
+    const ink='#3e3352', paper='#fff0c7', accent='#9a4565';
+    const poster=traced('M1 1h58v41l-7 7H1Z','#53445455','none')
+      +traced('M0 0h58v41l-7 7H0Z',paper,'#584751',1.4)
+      +traced('M51 48v-7h7Z','#d4af8b','none')
+      +'<text x="29" y="13" text-anchor="middle" textLength="50" lengthAdjust="spacingAndGlyphs" font-family="sans-serif" font-size="7" font-weight="bold" fill="'+ink+'">TOURNAMENT NIGHT</text>'
+      +traced('M3 19h4v5h5m-9 5h4v-5 M55 19h-4v5h-5m9 5h-4v-5','none',accent,1.8)
+      +traced('M20 18q-5 0-7 7l-2 7q-1 6 4 5l8-6h12l8 6q5 1 4-5l-2-7q-2-7-7-7l-6 2h-6Z',ink,'none')
+      +traced('M18 25h7m-3.5-3.5v7','none',paper,2.2)
+      +ellipse(39,23,1.9,1.9,'#efac74')+ellipse(35.5,26.5,1.9,1.9,paper)
+      +rect(12,40,34,1.4,accent)+ellipse(29,3,2,2,'#8b5260')+ellipse(28.5,2.4,.8,.8,'#d5adb1');
+    const stand=block(143,179,37,3,3,29,metal)+block(143,202,37,3,3,29,metal)
+      +face('side',147,213,108,rect(0,0,60,50,'#766258',1));
+    return '<g data-customer-flyer="lan">'+stand+face('side',148,212,107,poster)+'</g>';
+  }
   function lamp(u,v,h,pendant) {
     let shape=line(0,-h,0,-9,'#5a5158',2.4)+ellipse(0,1,29,29,'url(#room-bulb-glow)');
     if(pendant) shape+=traced('M-14 -1Q-9 -13 0 -12Q9 -13 14 -1Z','#61827c','#4d6362',1)+ellipse(0,-1,14,3,'#f0c192');
@@ -1014,7 +1030,7 @@
         +rect(0,h*.42,w,4,'#e2b84f')+stripe+rect(-6,-11,w+12,8,'#5f7a8c',3));
   }
 
-  function studio(loc, decor, customers=false){
+  function studio(loc, decor, customers=false, cafeFlyer=false){
     const {draw, rug} = studios[loc];
     const fittings = roomFittings[loc];
     let art = shell(loc) + draw(customers);
@@ -1033,6 +1049,7 @@
       +bench(54,174,94,40,33)+carton(64,182,0,19,14,15)
       +tile(127,181,13,13,37.3,'#e0cfb2')+tile(129,183,9,1,37.4,'#a1948c')
       +(decor.desk ? decorLayer(loc,'desk',decor.desk,at(propArt[decor.desk](),140,207,37.5,.54)) : at(rect(-2,-4,4,4,'#cc9077',.7)+ellipse(0,-4,2.3,1,'#f4cda1')+traced('M2 -4q4 0 2 2','none','#c88973',1),141,179,37));
+    if (cafeFlyer) art += tournamentFlyer();
     if(loc==='basement')art+=carton(275,210,0,29,30,21)+carton(277,213,21,20,21,15)+carton(296,243,0,16,17,12);
     else if(loc==='warehouse')art+=carton(277,219,0,29,25,20)+carton(276,244,0,20,17,19);
     else if(loc==='office' && !decor.plant)art+=plant(295,234,1.3);
@@ -1720,7 +1737,7 @@
       (kind==='led'?circuit:frame).append(node);
       return node;
     }
-    let signLight, customersOn=false;
+    let signLight, customersOn=false, cafeFlyer=false;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
     const markers = new Map();
@@ -1729,9 +1746,9 @@
       let cached=backgrounds.get(loc);
       // Retain one image per location, even after many previews. The image is
       // rasterized once, below the equipment and outside its live update loop.
-      const key=decorKey+(customersOn?'|door':'');
+      const key=decorKey+(customersOn?'|door':'')+(cafeFlyer?'|cafe-flyer':'');
       if (!cached || cached.key!==key) {
-        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn)+'</svg>';
+        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,cafeFlyer)+'</svg>';
         cached={key,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
         backgrounds.set(loc,cached);
       }
@@ -2379,16 +2396,18 @@
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
     function render(state,stage,drops,customers=null) {
       const locationChanged=lastLocation!==state.location;
-      let changed=locationChanged;
-      if(!!customers!==customersOn){
+      const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
+      let changed=locationChanged || showFlyer!==cafeFlyer;
+      cafeFlyer=showFlyer;
+      const doorChanged=!!customers!==customersOn;
+      if(doorChanged){
         customersOn=!!customers;
         if(!customersOn) recentOrders.clear();
         frame.classList.toggle('doll-customers',customersOn);
-        if(!changed && lastLocation) background(lastLocation);
       }
-      if(changed){
+      if(changed || doorChanged) background(state.location);
+      if(locationChanged){
         recentOrders.clear();
-        background(state.location);
         updateTargets(state.location);
         if(state.location==='mall'){
           signLight=light('neon',56,1,93,46);
@@ -2496,6 +2515,7 @@
           }
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
+        if(cafeFlyer) contents.push('Tournament Night flyer from the Gaming café');
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
       }
     }
