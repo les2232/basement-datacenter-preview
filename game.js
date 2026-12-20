@@ -655,11 +655,19 @@
     buyPlain(card, count);
   }
 
-  function revealFirstLaptop(id, bought) {
-    // After a successful purchase, equality means the player started with zero laptops, even for a bulk buy.
-    if (id !== 'laptop' || state.machines.laptop !== bought || state.flags.firstLaptop ||
-        state.runs !== 0 || state.location !== 'basement' || state.fireRunBurned) return;
-    state.flags.firstLaptopStarting = true;
+  // Laptops installed together start earning on the same production tick.
+  function startLaptopScreens(previousCount) {
+    if (state.location !== 'basement' || previousCount >= 2 || state.machines.laptop <= previousCount) return false;
+    if (previousCount === 0) state.flags.firstLaptopStarting = true;
+    else state.flags.secondLaptopStarting = true;
+    return true;
+  }
+
+  function revealLaptopPurchase(id, bought) {
+    if (id !== 'laptop') return;
+    const previousCount = state.machines.laptop - bought;
+    if (!startLaptopScreens(previousCount) || state.runs !== 0 || state.fireRunBurned ||
+        (previousCount === 0 && state.flags.firstLaptop)) return;
     if (document.body.classList.contains('compact-play') && window.GameShell?.panel === 'shop') {
       window.GameShell.close();
     }
@@ -671,7 +679,7 @@
     purchaseLog(card, result);
     feel.spend(card.el, result.cost, card.kind === 'upgrade');
     feel.purchase(result.count);
-    revealFirstLaptop(card.def.id, result.count);
+    revealLaptopPurchase(card.def.id, result.count);
     render();
     save();
     return result;
@@ -712,7 +720,7 @@
     log(`${verb} ${itemName(card, shown.count)} with ${coolerList(coolersIn(shown.steps))} for ${exactMoney(result.cost)}.`, 'good');
     feel.spend(origin, result.cost, card.kind === 'upgrade');
     feel.purchase(result.purchases.reduce((n, p) => n + p.count, 0));
-    revealFirstLaptop(card.def.id, shown.count);
+    revealLaptopPurchase(card.def.id, shown.count);
     render();
     save();
     return result;
@@ -1276,7 +1284,8 @@
     const stage = roomStageThresholds.filter(count => fleet >= count).length;
     if (el.room.dataset.stage !== String(stage)) el.room.dataset.stage = String(stage);
     const animate = (animateStartingRoom || !!roomKey) && !feel.reduced();
-    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st), !state.flags.firstLaptopStarting);
+    const litLaptops = state.flags.firstLaptopStarting ? 0 : state.flags.secondLaptopStarting ? 1 : 2;
+    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st), litLaptops);
     roomKey = state.location;
     animateStartingRoom = false;
   }
@@ -1942,7 +1951,9 @@
     // Settle to the click so an expired offer cannot be accepted between frames.
     updateClock(Date.now(), true, false);
     if (state.event === offer && !modalOpen()) {
+      const previousLaptops = state.machines.laptop;
       const result = E.respondToEvent(state, choice);
+      startLaptopScreens(previousLaptops);
       if (result.ok && !state.active) {
         const label = result.outcome.label;
         log(result.def.title + ' — ' + label + '.', choice === 'accept' ? 'good' : '');
@@ -2168,7 +2179,7 @@
         for (const item of bought.purchases) {
           const card = cards.find(card => card.kind === item.kind && card.def.id === item.id);
           purchaseLog(card, { cost: item.cost, count: item.count });
-          revealFirstLaptop(item.id, item.count);
+          revealLaptopPurchase(item.id, item.count);
         }
         render();
         save();
@@ -2634,6 +2645,7 @@
       }
     }
     if (state.staff.manager && state.managerEnabled) {
+      const previousLaptops = state.machines.laptop;
       for (const plan of E.runManager(state, now, recentTapRate(performance.now()), true)) {
         lastManagerPurchase = performance.now();
         for (const {kind, id} of plan.steps) {
@@ -2641,6 +2653,7 @@
           dollhouse.credit('manager', kind, id);
         }
       }
+      startLaptopScreens(previousLaptops);
     }
     if (!items.length) return;
     pendingStaffOrders.push(items);
@@ -2661,8 +2674,11 @@
     if (!live) recentTaps.length = 0;
     const inGame = !modalOpen();
     const report = E.catchUp(state, now, { live, countLive: live && inGame, allowSpawn: allowSpawn && inGame });
-    // A tap or price change can move the balance before the laptop earns anything.
-    if (state.flags.firstLaptopStarting && report.earned > 0) delete state.flags.firstLaptopStarting;
+    // A tap or price change can move the balance before a new laptop earns anything.
+    if (report.earned > 0) {
+      if (state.flags.firstLaptopStarting) delete state.flags.firstLaptopStarting;
+      if (state.flags.secondLaptopStarting) delete state.flags.secondLaptopStarting;
+    }
     if (!live && !suspended && state.priorityWasFlying) {
       report.priorityLapsed = true;
       delete state.priorityWasFlying;

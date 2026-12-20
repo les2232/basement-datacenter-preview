@@ -375,10 +375,9 @@
     return screen+block(0,4,0,26,15,1.5,['#9da69e','#68787c','#53636d'])
       +tile(2,5,22,6,1.7,'#55626d')+tile(10,14,6,3,1.7,'#bdc0ae');
   }
-  function firstLaptopScreen() {
-    // The other laptops share their baked sprite. Only this glass changes as the
-    // first machine earns, on the same angled plane as the original display.
-    const screen = create('g', {'aria-hidden':'true', 'pointer-events':'none'});
+  function laptopScreen(slot) {
+    // Each display sits on the angled glass of its shared laptop sprite.
+    const screen = create('g', {'data-laptop-slot':slot, 'aria-hidden':'true', 'pointer-events':'none'});
     const darkGlass = rect(1.3,1.1,19,11,'#25343c',.6);
     const workingGlass = rect(1.3,1.1,19,11,'url(#doll-laptop-phosphor)',.6)
       + traced('M4.2 4.3l2.8 2-2.8 1.9m5.5.1h3.1','none','#29625c',1.5);
@@ -1832,7 +1831,8 @@
     const room = container.parentElement;
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
     const towers = groups.get('tower');
-    let laptopScreen = null;
+    const laptops = groups.get('laptop');
+    const laptopScreens = [];
     const sheetScrim = document.getElementById('sheet-scrim');
     let bankPowerPending = false;
 
@@ -2409,7 +2409,7 @@
     // customers: the read-only view of walk-in customers from the game, or null when they are
     // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
-    function render(state,stage,drops,customers=null,laptopEarning=true) {
+    function render(state,stage,drops,customers=null,litLaptops=2) {
       const locationChanged=lastLocation!==state.location;
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
       let changed=locationChanged || showFlyer!==cafeFlyer;
@@ -2509,20 +2509,22 @@
         }else if(g.badge){g.badge.remove();g.badge=null;}
         g.count=n;
       }
-      if (state.location==='basement' && state.machines.laptop>0) {
-        if (!laptopScreen) {
-          laptopScreen=firstLaptopScreen();
-          groups.get('laptop').sprites[0].firstElementChild.append(laptopScreen);
+      const screenCount=state.location==='basement'?Math.min(2,laptops.sprites.length):0;
+      const litScreens=Math.min(screenCount,litLaptops);
+      while(laptopScreens.length>screenCount) laptopScreens.pop().remove();
+      for(let slot=0;slot<screenCount;slot++) {
+        let screen=laptopScreens[slot];
+        if (!screen) {
+          screen=laptopScreen(slot+1);
+          laptops.sprites[slot].firstElementChild.append(screen);
+          laptopScreens.push(screen);
         }
-        const mode=laptopEarning?'lit':'dim';
-        if (laptopScreen.getAttribute('data-laptop-screen')!==mode) {
-          laptopScreen.setAttribute('data-laptop-screen',mode);
-          laptopScreen.querySelector('.doll-laptop-glow').setAttribute('opacity',laptopEarning?'1':'0');
+        const mode=slot<litScreens?'lit':'dim';
+        if (screen.getAttribute('data-laptop-screen')!==mode) {
+          screen.setAttribute('data-laptop-screen',mode);
+          screen.querySelector('.doll-laptop-glow').setAttribute('opacity',slot<litScreens?'1':'0');
           changed=true;
         }
-      } else if (laptopScreen) {
-        laptopScreen.remove();
-        laptopScreen=null;
       }
       const siblingRate=window.Economy.lookup('staff','sibling')?.jobsPerSecond[state.staff.sibling-1]||0;
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
@@ -2539,7 +2541,7 @@
         const labels={laptop:'Old Laptop',tower:'Desktop Tower',rack:'Rack Server',gpu:'GPU Rig',cluster:'AI Training Cluster',mainframe:'Quantum Mainframe',exascale:'Exascale Array',ac:'Window AC',fan:'Box Fan',liquid:'Liquid Loop',sibling:'Little Sibling',sysadmin:'Sysadmin',manager:'Purchasing Manager'};
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
           const count=groups.get(id).count;
-          if(id==='laptop' && laptopScreen && laptopEarning) return labels[id]+' ×'+count+', first screen lit';
+          if(id==='laptop' && litScreens) return labels[id]+' ×'+count+(litScreens===2?', first two screens lit':', first screen lit');
           if(id==='tower' && towerBankCount) {
             const drawn=5*towerBankCount;
             const bankLabel=towerBankCount===1?'one wired bank':'two wired banks';
