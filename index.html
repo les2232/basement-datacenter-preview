@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-release="preview" data-playtest="fifth-laptop-screen">
+<html lang="en" data-release="preview" data-playtest="box-fan">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="design-assets.css">
-  <link rel="stylesheet" href="room-scene.css?v=dc1e9bda3a55363e88c4518b1ab495af10df4dab">
-  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="room-scene.css?v=3c0c014f28d31a3ac024f74cbdea1ac9e4a4a2b0">
+  <link rel="stylesheet" href="shell.css?v=3c0c014f28d31a3ac024f74cbdea1ac9e4a4a2b0">
 </head>
 <body class="game-screen">
   <main class="layout">
@@ -25,7 +25,7 @@
     </header>
     <section class="hud" aria-label="Startup finances and heat">
       <div class="balance"><span class="hud-label">Balance</span><strong id="money">$0</strong></div>
-      <div class="income"><span class="hud-label">Income</span><strong id="income">$0/s</strong><span id="tap-boost" hidden></span><span class="news-sr" id="income-source">from machines</span><span id="income-flow" aria-hidden="true"></span></div>
+      <div class="income"><span class="hud-label">Income</span><strong id="income">$0/s</strong><span id="cooling-gain" role="status" aria-label="Income gained from the Box Fan" aria-atomic="true"></span><span id="tap-boost" hidden></span><span class="news-sr" id="income-source">from machines</span><span id="income-flow" aria-hidden="true"></span></div>
       <div class="heat-chip-wrap">
         <button type="button" id="heat-chip" aria-controls="thermal-panel" aria-expanded="false" aria-label="Heat and power">
           <span class="heat-caption"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-heat"></use></svg> Heat <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-chevron"></use></svg></span><strong id="heat-percent">0%</strong><span class="bar"><span class="bar-fill" id="heat-fill"></span></span>
@@ -460,13 +460,13 @@
   <div id="fire-flash" aria-hidden="true" hidden></div>
 
   <script src="ads-config.js"></script>
-  <script src="economy.js?v=dc1e9bda3a55363e88c4518b1ab495af10df4dab"></script>
+  <script src="economy.js?v=3c0c014f28d31a3ac024f74cbdea1ac9e4a4a2b0"></script>
   <script src="backup.js"></script>
-  <script src="preview.js?v=dc1e9bda3a55363e88c4518b1ab495af10df4dab"></script>
+  <script src="preview.js?v=3c0c014f28d31a3ac024f74cbdea1ac9e4a4a2b0"></script>
   <script src="icons-ui.js"></script>
-  <script src="room-scene.js?v=dc1e9bda3a55363e88c4518b1ab495af10df4dab"></script>
-  <script src="room-snapshot.js?v=dc1e9bda3a55363e88c4518b1ab495af10df4dab"></script>
+  <script src="room-scene.js?v=3c0c014f28d31a3ac024f74cbdea1ac9e4a4a2b0"></script>
+  <script src="room-snapshot.js?v=3c0c014f28d31a3ac024f74cbdea1ac9e4a4a2b0"></script>
   <script src="shell.js"></script>
-  <script src="game.js?v=dc1e9bda3a55363e88c4518b1ab495af10df4dab"></script>
+  <script src="game.js?v=3c0c014f28d31a3ac024f74cbdea1ac9e4a4a2b0"></script>
 </body>
 </html>

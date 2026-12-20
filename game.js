@@ -671,19 +671,34 @@
     const previousCount = state.machines.laptop - bought;
     if (!startLaptopScreens(previousCount) || state.runs !== 0 || state.fireRunBurned ||
         (previousCount === 0 && state.flags.firstLaptop)) return;
+    revealRoomFromShop();
+  }
+
+  function revealRoomFromShop() {
     if (document.body.classList.contains('compact-play') && window.GameShell?.panel === 'shop') {
       window.GameShell.close();
     }
   }
 
+  let coolingGainTimer;
   function buyPlain(card, count) {
+    const firstFan = card.def.id === 'fan' && !state.coolers.fan && state.location === 'basement' &&
+      state.runs === 0 && !state.fireRunBurned;
+    const previousIncome = firstFan ? E.stats(state).spotIncome : null;
     const result = E.buyMany(state, card.kind, card.def.id, count);
     if (!result.ok) return null;
     purchaseLog(card, result);
     feel.spend(card.el, result.cost, card.kind === 'upgrade');
     feel.purchase(result.count);
     revealLaptopPurchase(card.def.id, result.count);
-    render();
+    const st = render();
+    if (firstFan && st.spotIncome - previousIncome >= .005) {
+      revealRoomFromShop();
+      const receipt = $('cooling-gain');
+      setText(receipt, '+' + rate(st.spotIncome - previousIncome));
+      clearTimeout(coolingGainTimer);
+      coolingGainTimer = setTimeout(() => setText(receipt, ''), 5000);
+    }
     save();
     return result;
   }

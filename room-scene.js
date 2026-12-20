@@ -1850,6 +1850,8 @@
     const towers = groups.get('tower');
     const laptops = groups.get('laptop');
     const laptopScreens = [];
+    const phosphor = svg.querySelector('#doll-laptop-phosphor');
+    let laptopsThrottled = false;
     const sheetScrim = document.getElementById('sheet-scrim');
     let bankPowerPending = false;
 
@@ -2530,6 +2532,13 @@
       }
       const screenCount=state.location==='basement'?laptops.sprites.length:0;
       const litScreens=Math.min(screenCount,litLaptops);
+      const throttled = screenCount > 0 && room.dataset.heat === 'hot';
+      if (laptopsThrottled !== throttled) {
+        laptopsThrottled = throttled;
+        phosphor.firstElementChild.setAttribute('stop-color', throttled ? '#edc38b' : '#edffe3');
+        phosphor.lastElementChild.setAttribute('stop-color', throttled ? '#b18d5c' : '#83edbf');
+        changed = true;
+      }
       while(laptopScreens.length>screenCount) laptopScreens.pop().remove();
       for(let slot=0;slot<screenCount;slot++) {
         let screen=laptopScreens[slot];
@@ -2562,7 +2571,7 @@
           const count=groups.get(id).count;
           if(id==='laptop' && litScreens) {
             const description=['first screen lit','first two screens lit','first three screens lit','first four screens lit','first five screens lit'][litScreens-1];
-            return labels[id]+' ×'+count+', '+description;
+            return labels[id]+' ×'+count+', '+description+(laptopsThrottled?', slowed by heat':'');
           }
           if(id==='tower' && towerBankCount) {
             const drawn=5*towerBankCount;
