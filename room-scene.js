@@ -1041,7 +1041,10 @@
         +rect(0,h*.42,w,4,'#e2b84f')+stripe+rect(-6,-11,w+12,8,'#5f7a8c',3));
   }
 
-  function studio(loc, decor, customers=false, cafeFlyer=false){
+  // The basement workbench gains a narrow leaf for its fourth laptop. Its front
+  // edge stops short of the towers' floor space.
+  const benchLeaf=[148,176,32,28,37];
+  function studio(loc, decor, customers=false, cafeFlyer=false, extendedBench=false){
     const {draw, rug} = studios[loc];
     const fittings = roomFittings[loc];
     let art = shell(loc) + draw(customers);
@@ -1060,6 +1063,10 @@
       +bench(54,174,94,40,33)+carton(64,182,0,19,14,15)
       +tile(127,181,13,13,37.3,'#e0cfb2')+tile(129,183,9,1,37.4,'#a1948c')
       +(decor.desk ? decorLayer(loc,'desk',decor.desk,at(propArt[decor.desk](),140,207,37.5,.54)) : at(rect(-2,-4,4,4,'#cc9077',.7)+ellipse(0,-4,2.3,1,'#f4cda1')+traced('M2 -4q4 0 2 2','none','#c88973',1),141,179,37));
+    if (extendedBench) {
+      const [u,v,w,d,top]=benchLeaf;
+      art+=bench(u,v,w,d,top-4);
+    }
     if (cafeFlyer) art += tournamentFlyer();
     if(loc==='basement')art+=carton(275,210,0,29,30,21)+carton(277,213,21,20,21,15)+carton(296,243,0,16,17,12);
     else if(loc==='warehouse')art+=carton(277,219,0,29,25,20)+carton(276,244,0,20,17,19);
@@ -1080,6 +1087,10 @@
     sysadmin:[[175,134]],sibling:[[97,222]],liquid:[[271,141]],manager:[[227,224]],
     laptop:[[58,185,37],[89,185,37],[118,185,37]],tower:[[160,205],[182,205]],fan:[[27,253],[55,253]],
   };
+  const basementLaptops=[...slots.laptop,[149,184,37]];
+  function roomSlots(id,location) {
+    return id==='laptop' && location==='basement'?basementLaptops:slots[id];
+  }
   // Indicator lights and the fan rotor, relative to a model's first slot: [u, v, height].
   const indicatorPositions={rack:[22,28,57],cluster:[7,31,58],mainframe:[15,31,12],exascale:[37,17,49],tower:[12,25,15],laptop:[6,4,12],gpu:[8,24,7],fan:[11,11.2,14]};
   // Floor area each model covers from its slot, as [along u, along v].
@@ -1303,17 +1314,21 @@
     const [left,back,w,d] = floor;
     return { point: floorPoint(u,v), floor, box: {u:left,v:back,w,d,screen:screenBox([...floor,64])} };
   });
-  function serviceFootprint(id,index,bankCount) {
+  function serviceFootprint(id,index,bankCount,location) {
     if(id==='tower' && bankCount) return towerBankSites[Math.min(index,bankCount-1)].floor;
-    const [u,v]=slots[id][Math.min(index,slots[id].length-1)];
+    const marks=roomSlots(id,location);
+    const [u,v]=marks[Math.min(index,marks.length-1)];
     return [u,v,...(footprints[id]||[0,0])];
   }
   // Where a worker stands to tend one unit: in front of it, or beside a box fan so the
   // rotor accent (painted above the picture) never covers them.
-  function serviceSpot(id,index,bankCount=0) {
-    const [u,v,w,d]=serviceFootprint(id,index,bankCount);
+  function serviceSpot(id,index,bankCount=0,location='basement') {
+    const [u,v,w,d]=serviceFootprint(id,index,bankCount,location);
     if(id==='ac') return [u+44,v+48];
-    if(id==='laptop') return [u+13,v+40];
+    if(id==='laptop') {
+      if(location==='basement' && index>=slots.laptop.length) return [u+w+11,v+d/2];
+      return [u+13,v+40];
+    }
     if(id==='fan') return [u+w+9,v+d/2];
     return [u+w/2,v+d+9];
   }
@@ -1376,12 +1391,12 @@
         const credited=credits.get(kind+':'+id);
         credits.delete(kind+':'+id);
         const role=[credited,...installers[kind]].find(r=>r && actors.has(r));
-        if(role) enqueue(role,{kind:'install',id,index:Math.min(n,slots[id].length)-1,at:now});
+        if(role) enqueue(role,{kind:'install',id,index:Math.min(n,roomSlots(id,location).length)-1,at:now});
       }
       counts=all;
       syncCustomers(next.customers,now);
       // Paths are planned on a cached grid until the floor plan changes.
-      const plan=Object.entries(all).filter(([id,n])=>n>0 && slots[id]).map(([id,n])=>id+Math.min(n,slots[id].length))
+      const plan=Object.entries(all).filter(([id,n])=>n>0 && slots[id]).map(([id,n])=>id+Math.min(n,roomSlots(id,location).length))
         .concat(next.towerBankCount||0,['sibling',...crewRoles].filter(role=>next.staff[role]>0),next.plant?'plant':'',occupied().join('q')).join();
       if(plan!==floorPlan) { grids.clear(); floorPlan=plan; }
       const watcher=actors.get('sysadmin');
@@ -1474,6 +1489,7 @@
       if(!grids.has(key)) {
         const forVisitor=key.startsWith('visitor');
         const baked=[...furniture.common,...(furniture[location]||[]),...(forVisitor?stageClutter:[])], solid=[], onTop=[];
+        if(location==='basement' && counts.laptop>=basementLaptops.length) baked.push(benchLeaf);
         if(view.plant) baked.push(decorPlant);
         else if(location==='office') baked.push(officePlant);
         for(const [id,n] of Object.entries(counts)) {
@@ -1517,7 +1533,7 @@
     }
     function target(task) {
       if(task.kind==='greet' || task.kind==='collect') return customerSpots[location].reception;
-      return serviceSpot(task.id,task.index,view.towerBankCount);
+      return serviceSpot(task.id,task.index,view.towerBankCount,location);
     }
     // Setup lasts as long as the job's own preparation, at least a short check and at most
     // eight seconds. The job starts when the economy says so, wherever the walker is.
@@ -1552,7 +1568,7 @@
         // Face where the customer is headed, even if they are still on their way in.
         tx=floorPoint(...actors.get('v'+task.ticket).post)[0];
       } else {
-        const [u,v,w,d]=serviceFootprint(task.id,task.index,view.towerBankCount);
+        const [u,v,w,d]=serviceFootprint(task.id,task.index,view.towerBankCount,location);
         tx=floorPoint(u+w/2,v+d/2)[0];
       }
       actor.facing=tx>=x?1:-1;
@@ -1750,7 +1766,7 @@
       (kind==='led'?circuit:frame).append(node);
       return node;
     }
-    let signLight, customersOn=false, cafeFlyer=false;
+    let signLight, customersOn=false, cafeFlyer=false, extendedBench=false;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
     const markers = new Map();
@@ -1759,9 +1775,9 @@
       let cached=backgrounds.get(loc);
       // Retain one image per location, even after many previews. The image is
       // rasterized once, below the equipment and outside its live update loop.
-      const key=decorKey+(customersOn?'|door':'')+(cafeFlyer?'|cafe-flyer':'');
+      const key=decorKey+(customersOn?'|door':'')+(cafeFlyer?'|cafe-flyer':'')+(extendedBench?'|bench-leaf':'');
       if (!cached || cached.key!==key) {
-        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,cafeFlyer)+'</svg>';
+        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,cafeFlyer,extendedBench)+'</svg>';
         cached={key,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
         backgrounds.set(loc,cached);
       }
@@ -2409,11 +2425,13 @@
     // customers: the read-only view of walk-in customers from the game, or null when they are
     // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
-    function render(state,stage,drops,customers=null,litLaptops=slots.laptop.length) {
+    function render(state,stage,drops,customers=null,litLaptops=basementLaptops.length) {
       const locationChanged=lastLocation!==state.location;
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
-      let changed=locationChanged || showFlyer!==cafeFlyer;
+      const showLeaf=state.location==='basement' && state.machines.laptop>=basementLaptops.length;
+      let changed=locationChanged || showFlyer!==cafeFlyer || showLeaf!==extendedBench;
       cafeFlyer=showFlyer;
+      extendedBench=showLeaf;
       const doorChanged=!!customers!==customersOn;
       if(doorChanged){
         customersOn=!!customers;
@@ -2449,9 +2467,10 @@
         const n=state.machines[id]??state.coolers[id]??state.staff[id]??0;
         const g=groups.get(id);
         const bankCount = id==='tower' ? towerBankCount : 0;
-        if(g.count===n && g.banks.length===bankCount) continue;
+        const marks=roomSlots(id,state.location),wanted=Math.min(n,marks.length);
+        const individualSlots = bankCount ? 0 : wanted;
+        if(g.count===n && g.banks.length===bankCount && g.sprites.length===individualSlots) continue;
         changed=true;
-        const marks=slots[id],wanted=Math.min(n,marks.length);
         if(n){
           g.node.setAttribute('data-equipment',id);
           g.node.setAttribute('data-count',String(n));
@@ -2467,7 +2486,6 @@
         }else if(!indicator && g.light){
           g.light.remove();g.light=null;
         }
-        const individualSlots = bankCount ? 0 : wanted;
         while(g.sprites.length>individualSlots)g.sprites.pop().remove();
         g.boxes=bankCount ? towerBankSites.slice(0,bankCount).map(site=>site.box)
           : marks.slice(0,wanted).map(([u,v])=>unitBox(id,u,v));
@@ -2542,7 +2560,7 @@
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
           const count=groups.get(id).count;
           if(id==='laptop' && litScreens) {
-            const description=['first screen lit','first two screens lit','first three screens lit'][litScreens-1];
+            const description=['first screen lit','first two screens lit','first three screens lit','first four screens lit'][litScreens-1];
             return labels[id]+' ×'+count+', '+description;
           }
           if(id==='tower' && towerBankCount) {
@@ -2559,7 +2577,7 @@
     return {render,setDecor,credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
   }
   // The floor planner and crew are exposed for the Node tests and tools/perf-staff.js.
-  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,furniture,CREW,
+  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,roomSlots,furniture,CREW,
     customerSpots,jobAnchor,visitorLooks,contractArt,footprints,equipmentHeight,floorPoint,workerRect,overlaps,unitBox}};
   if (typeof module === 'object' && module.exports) module.exports = window.RoomScene;
 })();

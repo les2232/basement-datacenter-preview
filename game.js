@@ -656,7 +656,7 @@
   }
 
   // The first pending slot and any laptops bought with it light up on the same credit.
-  const laptopStartingFlags = ['firstLaptopStarting', 'secondLaptopStarting', 'thirdLaptopStarting'];
+  const laptopStartingFlags = ['firstLaptopStarting', 'secondLaptopStarting', 'thirdLaptopStarting', 'fourthLaptopStarting'];
   function startLaptopScreens(previousCount) {
     const flag = laptopStartingFlags[previousCount];
     if (!flag || state.location !== 'basement' || state.machines.laptop <= previousCount) return false;
