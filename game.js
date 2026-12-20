@@ -655,12 +655,22 @@
     buyPlain(card, count);
   }
 
+  function revealFirstLaptop(id, bought) {
+    // After a successful purchase, equality means the player started with zero laptops, even for a bulk buy.
+    if (id !== 'laptop' || state.machines.laptop !== bought || state.flags.firstLaptop ||
+        state.runs !== 0 || state.location !== 'basement' || state.fireRunBurned) return;
+    if (document.body.classList.contains('compact-play') && window.GameShell?.panel === 'shop') {
+      window.GameShell.close();
+    }
+  }
+
   function buyPlain(card, count) {
     const result = E.buyMany(state, card.kind, card.def.id, count);
     if (!result.ok) return null;
     purchaseLog(card, result);
     feel.spend(card.el, result.cost, card.kind === 'upgrade');
     feel.purchase(result.count);
+    revealFirstLaptop(card.def.id, result.count);
     render();
     save();
     return result;
@@ -701,6 +711,7 @@
     log(`${verb} ${itemName(card, shown.count)} with ${coolerList(coolersIn(shown.steps))} for ${exactMoney(result.cost)}.`, 'good');
     feel.spend(origin, result.cost, card.kind === 'upgrade');
     feel.purchase(result.purchases.reduce((n, p) => n + p.count, 0));
+    revealFirstLaptop(card.def.id, shown.count);
     render();
     save();
     return result;
@@ -2156,6 +2167,7 @@
         for (const item of bought.purchases) {
           const card = cards.find(card => card.kind === item.kind && card.def.id === item.id);
           purchaseLog(card, { cost: item.cost, count: item.count });
+          revealFirstLaptop(item.id, item.count);
         }
         render();
         save();

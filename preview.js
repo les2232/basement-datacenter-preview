@@ -6,7 +6,8 @@
 
   function createChannel(release, playtest) {
     const preview = release !== 'live';
-    const scenario = release === 'preview' && ['nine-towers', 'nine-towers-lights', 'cafe-setup', 'cafe-regular'].includes(playtest) ? playtest : null;
+    const scenarios = ['nine-towers', 'nine-towers-lights', 'cafe-setup', 'cafe-regular', 'first-laptop'];
+    const scenario = release === 'preview' && scenarios.includes(playtest) ? playtest : null;
     function key(name) {
       if (scenario) return name + '-preview-' + scenario;
       return preview ? name + '-preview' : name;
@@ -14,7 +15,7 @@
 
     function initialState(economy, now) {
       const state = economy.newState(now);
-      if (!scenario) return state;
+      if (!scenario || scenario === 'first-laptop') return state;
 
       const cafe = scenario === 'cafe-setup' || scenario === 'cafe-regular';
       const inventory = cafe ? [
