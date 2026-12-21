@@ -1092,6 +1092,23 @@
   function roomSlots(id,location) {
     return id==='laptop' && location==='basement'?basementLaptops:slots[id];
   }
+  // The first-shift expansion doubles the workbench vertically. Both rows share
+  // the same five service spots, keeping the aisle and the crew's routes intact.
+  const shelfTop=76;
+  const twoRows=[...basementLaptops,...basementLaptops.map(([u,v])=>[u,v,shelfTop])];
+  function laptopLayout(location,count,playtest,milestone) {
+    return location==='basement' && playtest==='first-shift' && count>=milestone
+      ? twoRows : roomSlots('laptop',location);
+  }
+  function laptopShelf() {
+    const uprights=[[54,202],[146,180],[177,180],[177,153]];
+    return uprights.map(([u,v])=>block(u,v,37,3,3,shelfTop-37,metal)).join('')
+      +block(150,152,shelfTop-4,30,28,4,wood)+block(54,180,shelfTop-4,126,25,4,wood)
+      +face('front',54,205,shelfTop,rect(1,0,124,3,'#415568')+
+        range(4,i=>rect(5+i*30,.4,5,1.7,'#a9f1c6',.7)))
+      +face('side',180,180,shelfTop,rect(1,0,26,3,'#415568')+rect(6,.4,5,1.7,'#a9f1c6',.7))
+      +face('side',180,183,shelfTop,traced('M5 4c-7 11 6 22-3 34','none','#384355',1.8));
+  }
   // Indicator lights and the fan rotor, relative to a model's first slot: [u, v, height].
   const indicatorPositions={rack:[22,28,57],cluster:[7,31,58],mainframe:[15,31,12],exascale:[37,17,49],tower:[12,25,15],laptop:[6,4,12],gpu:[8,24,7],fan:[11,11.2,14]};
   // Floor area each model covers from its slot, as [along u, along v].
@@ -1334,10 +1351,10 @@
     return [u+w/2,v+d+9];
   }
   // The floor box and screen extent of one placed unit or standing worker, for depth sorting.
-  function unitBox(id,u,v) {
+  function unitBox(id,u,v,z=37) {
     let box=[u-6,v-4,12,8], height=40, base=0;
     if(footprints[id]) { box=[u,v,...footprints[id]]; height=equipmentHeight[id]||14; }
-    if(id==='laptop') base=37;
+    if(id==='laptop') base=z;
     if(id==='ac') { box=[0,v-6,8,14]; base=70; height=30; }
     return {u:box[0],v:box[1],w:box[2],d:box[3],screen:screenBox([...box,height],base)};
   }
@@ -1849,6 +1866,8 @@
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
     const towers = groups.get('tower');
     const laptops = groups.get('laptop');
+    const playtest=window.GameChannel?.playtest;
+    let upperShelf=null;
     const laptopScreens = [];
     const phosphor = svg.querySelector('#doll-laptop-phosphor');
     let laptopsThrottled = false;
@@ -2183,9 +2202,18 @@
     // Tags change on game ticks, never in an animation frame.
     const tags=new Map(), tagGroups=new Map();
     const phaseRank={paused:0,prep:1,running:2};
+    const towerTagOffset=123;
     function tagPoint(id) {
       const [u,v,z=0]=slots[id][0], [w,d]=footprints[id]||[12,8];
-      return floorPoint(u+w/2,v+d/2,z+(equipmentHeight[id]||14)+9);
+      const top=id==='laptop' && upperShelf?shelfTop:z;
+      // The tower normally wears its tag directly over the fourth laptop.
+      // Leave the centre free for manual jobs, including the touch area browsers
+      // add around buttons on small screens.
+      if(id==='tower' && playtest==='first-shift' && lastLocation==='basement') {
+        const [x,y]=floorPoint(u+w,v,towers.banks.length?64:33);
+        return [x+towerTagOffset,y-8,true];
+      }
+      return floorPoint(u+w/2,v+d/2,top+(equipmentHeight[id]||14)+9);
     }
     function paintTag(group,lead,count) {
       const job=lead.job, def=contractArt[job.type]||contractArt.photos;
@@ -2261,12 +2289,21 @@
         if(!group) {
           const node=create('g',{class:'doll-job','data-group':anchor}), art=create('g');
           node.append(art); jobLayer.append(node);
-          const [x,y]=tagPoint(anchor);
-          node.setAttribute('transform','translate('+round(x)+' '+round(y)+')');
-          const hit=jobHit();
-          hit.base={left:(100*(x+263)/587)+'%',top:(100*(y-14.5+174)/463)+'%'};
-          group={node,art,hit,key:'',x,y,jobs:[],label:''};
+          group={node,art,hit:jobHit(),key:'',jobs:[],label:''};
           tagGroups.set(anchor,group);
+        }
+        // Keep a running job and its touch target above a newly installed shelf.
+        const [x,y,beside]=tagPoint(anchor);
+        if(group.x!==x || group.y!==y) {
+          group.x=x; group.y=y;
+          group.node.setAttribute('transform','translate('+x+' '+y+')');
+          group.leader?.remove();
+          if(beside) {
+            group.leader=create('path',{d:'M0 -2v10h-'+towerTagOffset,fill:'none',stroke:'#614751','stroke-width':1.5});
+            group.node.prepend(group.leader);
+          }
+          group.hit.base={left:(100*(x+263)/587)+'%',top:(100*(y-14.5+174)/463)+'%'};
+          hitsDirty=true;
         }
         const active=members.filter(t=>!t.done && !t.endedAt);
         const lead=active.length?active.reduce((a,b)=>(phaseRank[b.job.phase]??3)<(phaseRank[a.job.phase]??3)
@@ -2471,7 +2508,9 @@
         const n=state.machines[id]??state.coolers[id]??state.staff[id]??0;
         const g=groups.get(id);
         const bankCount = id==='tower' ? towerBankCount : 0;
-        const marks=roomSlots(id,state.location),wanted=Math.min(n,marks.length);
+        const marks=id==='laptop'?laptopLayout(state.location,n,playtest,window.Economy.MILESTONES[0].count)
+          :roomSlots(id,state.location);
+        const wanted=Math.min(n,marks.length);
         const individualSlots = bankCount ? 0 : wanted;
         if(g.count===n && g.banks.length===bankCount && g.sprites.length===individualSlots) continue;
         changed=true;
@@ -2492,7 +2531,27 @@
         }
         while(g.sprites.length>individualSlots)g.sprites.pop().remove();
         g.boxes=bankCount ? towerBankSites.slice(0,bankCount).map(site=>site.box)
-          : marks.slice(0,wanted).map(([u,v])=>unitBox(id,u,v));
+          : marks.slice(0,wanted).map(([u,v,z])=>unitBox(id,u,v,z));
+        if(id==='laptop') {
+          if(marks===twoRows && !upperShelf) {
+            upperShelf=create('g',{class:'doll-laptop-shelf'});
+            upperShelf.innerHTML=laptopShelf();
+            g.node.prepend(upperShelf);
+            if(drops>0 && !locationChanged) {
+              upperShelf.classList.add('is-installing');
+              const finish=event=>{
+                if(event.animationName==='shelf-start' && event.target.parentNode.dataset.laptopSlot===String(twoRows.length)) {
+                  event.currentTarget.classList.remove('is-installing');
+                }
+              };
+              upperShelf.addEventListener('animationend',finish);
+              upperShelf.addEventListener('animationcancel',finish);
+              drops--;
+            }
+          } else if(marks!==twoRows && upperShelf) {
+            upperShelf.remove(); upperShelf=null;
+          }
+        }
         while(g.sprites.length<individualSlots){
           const [u,v,z=0]=marks[g.sprites.length], [x,y]=floorPoint(u,v,z);
           const socket=create('g',{transform:'translate('+x+' '+y+')'});
@@ -2500,12 +2559,15 @@
           const footprint=footprints[id];
           if(footprint)unit.innerHTML=feetShadow(0,0,...footprint);
           unit.append(create('use',{href:'#doll-'+id}));
-          if(drops>0){
+          const onShelf=id==='laptop' && z===shelfTop;
+          if(onShelf) {
+            unit.style.setProperty('--slot',g.sprites.length-basementLaptops.length);
+          }else if(drops>0){
             unit.classList.add('doll-arriving');
             unit.addEventListener('animationend',()=>unit.classList.remove('doll-arriving'),{once:true});
             drops--;
           }
-          socket.append(unit);g.node.append(socket);g.sprites.push(socket);
+          socket.append(unit);(onShelf?upperShelf:g.node).append(socket);g.sprites.push(socket);
         }
         while(g.banks.length>bankCount) g.banks.pop().remove();
         while(g.banks.length<bankCount){
@@ -2532,7 +2594,7 @@
         g.count=n;
       }
       const screenCount=state.location==='basement'?laptops.sprites.length:0;
-      const litScreens=Math.min(screenCount,litLaptops);
+      const litScreens=litLaptops>=basementLaptops.length?screenCount:Math.min(screenCount,litLaptops);
       const throttled = screenCount > 0 && room.dataset.heat === 'hot';
       if (laptopsThrottled !== throttled) {
         laptopsThrottled = throttled;
@@ -2571,7 +2633,8 @@
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
           const count=groups.get(id).count;
           if(id==='laptop' && litScreens) {
-            const description=['first screen lit','first two screens lit','first three screens lit','first four screens lit','first five screens lit'][litScreens-1];
+            const description=upperShelf && litScreens===twoRows.length?'ten screens lit in two rows'
+              :['first screen lit','first two screens lit','first three screens lit','first four screens lit','first five screens lit'][litScreens-1];
             return labels[id]+' ×'+count+', '+description+(laptopsThrottled?', slowed by heat':'');
           }
           if(id==='tower' && towerBankCount) {
@@ -2588,7 +2651,7 @@
     return {render,setDecor,credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
   }
   // The floor planner and crew are exposed for the Node tests and tools/perf-staff.js.
-  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,roomSlots,furniture,CREW,
+  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,roomSlots,laptopLayout,furniture,CREW,
     customerSpots,jobAnchor,visitorLooks,contractArt,footprints,equipmentHeight,floorPoint,workerRect,overlaps,unitBox}};
   if (typeof module === 'object' && module.exports) module.exports = window.RoomScene;
 })();

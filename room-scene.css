@@ -33,6 +33,11 @@
    existing coloured indicator still appears when a job uses the machine. */
 #room[data-location="basement"] .doll-lights:not(.doll-lights-job) .doll-laptop-led { display:none; }
 .doll-laptop-glow { transition:opacity .65s ease-out; }
+.doll-laptop-shelf.is-installing { animation:doll-drop .37s cubic-bezier(.2,.8,.27,1) both; }
+.doll-laptop-shelf.is-installing .doll-laptop-glow {
+  animation:shelf-start .33s ease-out calc(.25s + var(--slot) * .085s) backwards;
+}
+@keyframes shelf-start { from { opacity:0; } to { opacity:1; } }
 body.effects-reduced .doll-laptop-glow, body.effects-paused .doll-laptop-glow,
 #room.outside-view .doll-laptop-glow { transition:none; }
 .doll-neon { border-radius:50%; background:radial-gradient(ellipse,#fed6a326,transparent 70%); }

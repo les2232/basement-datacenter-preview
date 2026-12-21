@@ -502,6 +502,74 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
 .compact-play .room-updates #notice-slot { max-height:none; overflow:visible; }
 .compact-play .room-updates .incident { position:relative; inset:auto; width:100%; max-height:none; margin:.25rem 0; }
 .compact-play .room-updates #news-ticker { width:100%; }
+
+/* The first shift keeps the room, live orders and two ways to invest together. */
+#shift-desk {
+  flex:none; border-top:1px solid var(--line); background:var(--panel); padding:.45rem .55rem .6rem;
+  font:550 var(--type-xs)/1.25 var(--font-ui); font-variant-numeric:tabular-nums;
+}
+.decorating #shift-desk, .game-screen:has(#shift-desk:not([hidden])) #customer-bar,
+[data-playtest=first-shift] :is(.decorating,body:has(#customer-bar[hidden])) #customer-open,
+[data-playtest=first-shift] .customer-view-label { display:none; }
+[data-playtest=first-shift] .customer-phone-label { display:inline; }
+@media (min-width:600px) and (max-height:860px) {
+  .game-screen:has(#shift-desk:not([hidden])) :is(.scene-heading,.room-foot,.topbar,.hud) { padding-block:.35rem; }
+  .game-screen:has(#shift-desk:not([hidden])) .goal-strip { margin:.25rem 0; }
+}
+.shift-heading, .shift-order:not([hidden]) { display:flex; align-items:center; gap:.55rem; }
+.shift-heading { justify-content:space-between; color:var(--text); min-height:1.25rem; }
+.shift-heading span:first-child { font-weight:720; }
+.shift-heading span:last-child { color:var(--muted); }
+.shift-heading.shift-receipt, .shift-order b { color:#b8e19d; }
+.shift-order {
+  position:relative; overflow:hidden; padding:.35rem 0 .4rem; font-size:.875rem; letter-spacing:-.015em;
+  background:linear-gradient(var(--line),var(--line)) bottom / 100% 4px no-repeat;
+}
+.shift-order span { flex:1; }
+.shift-order strong { color:var(--gold); }
+.shift-order i {
+  position:absolute; inset:auto 0 0 0; height:4px; border-radius:3px; transform-origin:left; background:var(--accent);
+}
+.shift-choices { display:grid; grid-auto-columns:minmax(0,1fr); grid-auto-flow:column; gap:.45rem; margin-top:.55rem; }
+.shift-choices:empty { display:none; }
+.shift-choices button {
+  display:grid; align-items:center; text-align:left; gap:.22rem .25rem; padding:.55rem .5rem;
+  grid-template-columns:auto 1fr auto; font:570 var(--type-xs)/1.15 var(--font-ui);
+  color:var(--text); border:1px solid #8b8267; border-radius:var(--r2); background:#36372f;
+  box-shadow:0 2px 0 #151713; cursor:pointer; touch-action:manipulation;
+}
+.shift-choices i { color:var(--gold); }
+.shift-choices .ui-glyph { display:block; width:1.1rem; height:1.1rem; }
+.shift-choices strong, .shift-choices b { font-size:.875rem; font-weight:750; letter-spacing:-.025em; }
+.shift-choices b { color:var(--gold); }
+.shift-choices span { grid-column:1/-1; }
+.shift-choices span:last-child { color:var(--accent); font-weight:700; }
+.shift-choices span:empty { display:none; }
+.shift-choices button.runs-hot span:last-child { color:var(--hot); }
+.shift-choices button.shift-book { background:#b9d5a4; border-color:#cbe9b4; color:var(--ink); }
+.shift-choices .shift-book:not(:only-child) { grid-template-columns:1fr auto; }
+.shift-choices .shift-book:not(:only-child) i { display:none; }
+.shift-choices .shift-book:not(:only-child) strong { font-stretch:88%; }
+.shift-choices .shift-book :is(b,i,span:last-child) { color:#294125; }
+.shift-choices .shift-book:only-child { padding:.6rem .8rem; column-gap:.55rem; }
+.shift-choices .shift-book:only-child :is(b,strong) { font-size:1rem; }
+.shift-choices .shift-book:only-child span { grid-column:2/-1; }
+.shift-choices button:disabled { background:var(--panel-2); border-color:var(--line); cursor:default; }
+.shift-choices button:disabled :is(b,i,span:last-child) { color:var(--muted); }
+.shift-choices button:active:enabled { box-shadow:none; filter:brightness(1.12); }
+@media (hover:hover) {
+  .shift-choices button:hover:enabled { border-color:var(--gold); filter:brightness(1.08); }
+}
+@media (orientation:portrait) {
+  .compact-play .room-panel:has(#shift-desk:not([hidden])) .room-stage { max-height:clamp(120px, 100dvh - 420px, 42dvh); }
+}
+@media (max-width:359px), (max-height:620px) {
+  #shift-desk { padding:.25rem .3rem .4rem; }
+  .shift-choices { gap:.3rem; margin-top:.3rem; }
+  .shift-choices button { padding:.38rem .32rem; gap:.18rem; }
+  .shift-choices :is(strong,b) { font-size:.8rem; }
+  .shift-order { padding:.16rem 0 .34rem; font-size:.8rem; }
+}
 .compact-play .game-nav { grid-row:3; }
 @media (orientation:landscape) {
   .compact-play .layout {

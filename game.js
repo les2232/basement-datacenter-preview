@@ -3375,6 +3375,190 @@
     return { tick, force, reset };
   }
 
+  // A room-side counter for the first shift. Only the short-lived receipt belongs
+  // to the view. The same orders, inventory and cash are used by Customers and Shop.
+  function createShiftDesk(accept, announce) {
+    const milestone = E.MILESTONES[0].count;
+    const cafe = E.CONTRACTS.find(def => def.id === 'lan').needs;
+    const desk = make('section');
+    desk.id = 'shift-desk';
+    desk.setAttribute('aria-label', 'First shift');
+    const header = make('div', 'shift-heading');
+    const message = make('span'), tally = make('span');
+    header.append(message, tally);
+    const orders = make('div', 'shift-orders'), choices = make('div', 'shift-choices');
+    desk.append(header, orders, choices);
+    document.querySelector('.room-stage').after(desk);
+    let receipt, shown = [];
+    const seconds = n => Number.isFinite(n) ? Math.ceil(n) + 's' : 'Paused';
+    function tell(text) {
+      receipt = { text, until: performance.now() + 4500, customers: state.customers };
+    }
+
+    function booking(ticket, st) {
+      const q = E.customerQuote(state, ticket.id);
+      if (!q.canAccept || q.conditions.length) return null;
+      const first = ticket.siblingVisit === true;
+      const name = first ? 'Start backup' : ticket.siblingVisit === 2 ? 'Back up again' :
+        ticket.type === 'science' ? 'Science Fair' : ticket.type === 'lan' ? 'Tournament Night' : q.def.name;
+      const detail = first ? 'Little Sibling · ' + seconds(q.prep) + ' setup' :
+        ticket.siblingVisit === 2 ? 'Neighbour’s new photos' : q.def.customer;
+      const duration = q.work / (q.share * st.fullMachineIncome) + q.prep + q.setupWait;
+      return { id: ticket.type, icon: q.def.icon, ticket, name, price: '+' + money(q.pay), detail,
+        effect: first ? '' : 'Book job · ' + seconds(duration) };
+    }
+
+    function expansion(id, st, jobs, heatLimit) {
+      const fan = id === 'fan', group = fan ? 'coolers' : 'machines';
+      const kind = fan ? 'cooler' : 'machine';
+      const owned = state[group][id], count = id === 'laptop' ? milestone - owned : 1;
+      if (count < 1 || !E.isRevealed(state, kind, id)) return null;
+      const cost = E.bulkCost(state, kind, id, count);
+      // Project the actual active contracts, including heat, crew queues and the
+      // ownership multiplier. Never offer a shortcut into fire risk.
+      const next = { ...state, [group]: { ...state[group], [id]: owned + count } };
+      const after = E.stats(next);
+      if (!fan && (after.load >= E.FIRE.dangerLoad || after.load > heatLimit + 1e-9 ||
+          after.fullMachineIncome <= st.fullMachineIncome)) return null;
+      const name = fan ? 'Box Fan' : id === 'tower' ? 'Tower' : count + (count === 1 ? ' laptop' : ' laptops');
+      const detail = fan ? 'Heat → ' + Math.round(after.load * 100) + '%' :
+        id === 'laptop' ? '2× laptop earnings' :
+        !owned && state.customers.waiting.some(t => t.type === 'science') ? 'Unlock Science Fair' :
+        owned < 5 ? (owned + 1) + '/5 for a wired bank' : (owned + 1) + '/10 for 2× tower pay';
+      const projected = jobs.map(view => E.customerJobStatus(next, view.job, after).secondsLeft);
+      if (fan && after.spotIncome - st.spotIncome < .005) {
+        const cooled = after.load <= heatLimit + 1e-9;
+        const cafeReady = state.customers.waiting.some(t => t.type === 'lan' && E.customerQuote(next, t.id).canAccept &&
+          after.load <= cafe.maxLoad + 1e-9);
+        const effect = cafeReady ? 'Unlock Tournament Night' : !cooled ? 'More cooling needed' :
+          st.load > heatLimit ? 'Resume the job' : 'Room to expand';
+        return { id, icon: id, kind, count, cost, name, price: money(cost), detail, effect,
+          gain: cafeReady ? 'Tournament Night is ready' : 'Heat ' + Math.round(st.load * 100) + '% → ' + Math.round(after.load * 100) + '%' };
+      }
+      const saved = jobs.map((view, i) => Math.ceil(view.secondsLeft) - Math.ceil(projected[i]));
+      const index = saved.findIndex(n => Number.isFinite(n) && n > 0);
+      const improvement = index < 0 ? '+' + rate(after.spotIncome - st.spotIncome) : '−' + saved[index] + 's';
+      const hot = !fan && after.throttle < 1;
+      const effect = hot ? improvement + ' · Runs hot' : improvement + (index < 0 ? '' : ' on ' + (jobs[index].job.type === 'photos' ? 'backup' : 'job'));
+      return { id, icon: id, kind, count, cost, name, price: money(cost), detail, hot, effect,
+        gain: index < 0 ? improvement : jobs[index].def.name + ' ' + seconds(jobs[index].secondsLeft) + ' → ' + seconds(projected[index]) };
+    }
+
+    function offers(st, jobs) {
+      const c = state.customers;
+      const first = c.waiting.find(t => t.siblingVisit === true);
+      if (first && !jobs.length) return [booking(first, st)].filter(Boolean);
+      const list = [];
+      const add = item => { if (item) list.push(item); };
+      // Leave room for booked work (even during setup) and the café once its
+      // fifth tower is in place. Offer cooling before an upgrade would pause a job.
+      const cafeWaiting = state.machines.tower >= cafe.machine.count && c.waiting.some(t => t.type === 'lan');
+      const limit = Math.min(cafeWaiting ? cafe.maxLoad : Infinity,
+        ...jobs.map(view => view.def.needs.maxLoad ?? Infinity));
+      const options = [];
+      if (state.machines.tower < milestone) options.push(expansion('tower', st, jobs, limit));
+      if (state.machines.laptop < milestone) options.push(expansion('laptop', st, jobs, limit));
+      if (st.throttle < 1 || st.load > limit + 1e-9 || options.includes(null)) add(expansion('fan', st, jobs, limit));
+      const ready = c.waiting.map(t => booking(t, st)).filter(Boolean);
+      add(ready.shift());
+      options.forEach(add);
+      add(ready.shift());
+      return list.slice(0, 2);
+    }
+
+    function choose(item) {
+      if (modalOpen() || !settleBeforePurchaseOrMove() || !state.customers?.enabled) return;
+      const st = E.stats(state);
+      const current = offers(st, state.customers.jobs.map(j => E.customerJobStatus(state, j, st)))
+        .find(o => o.id === item.id && o.ticket?.id === item.ticket?.id && o.cost === item.cost && o.count === item.count);
+      if (!current) return customerDesk.update(true);
+      if (current.ticket) {
+        if (!accept(current.ticket)) return;
+        receipt = null;
+        render();
+        save();
+      } else {
+        const card = cards.find(c => c.kind === current.kind && c.def.id === current.id);
+        if (!card || !buyPlain(card, current.count)) return;
+        tell(current.gain);
+        announce(current.name + ' bought. ' + current.gain);
+      }
+      customerDesk.update(true);
+    }
+
+    // Keep the same buttons while the clock runs so keyboard focus and a finger
+    // already on a choice survive a tick. Reprice again when the tap lands.
+    function paintChoices(items) {
+      if (shown.length !== items.length || items.some((o, i) => o.id !== shown[i].item.id || o.ticket?.id !== shown[i].item.ticket?.id)) {
+        const focus = choices.contains(document.activeElement);
+        shown = items.map(item => {
+          const button = make('button'), title = make('strong'), price = make('b'), detail = make('span'), effect = make('span');
+          button.type = 'button';
+          button.dataset.shift = item.id;
+          button.className = item.ticket ? 'shift-book' : 'shift-buy';
+          button.append(UIIcons.paint(make('i'), item.icon), title, price, detail, effect);
+          const row = { button, title, price, detail, effect };
+          button.addEventListener('click', () => choose(row.item));
+          return row;
+        });
+        choices.replaceChildren(...shown.map(row => row.button));
+        if (focus) choices.firstElementChild?.focus({ preventScroll: true });
+      }
+      items.forEach((item, i) => {
+        const row = shown[i];
+        row.item = item;
+        const short = item.cost > state.money;
+        row.button.disabled = short;
+        row.button.classList.toggle('runs-hot', !!item.hot && !short);
+        setText(row.title, item.name);
+        setText(row.price, item.price);
+        setText(row.detail, item.detail);
+        setText(row.effect, short ? 'Need ' + money(item.cost - state.money, 'ceil') + ' more' : item.effect);
+      });
+    }
+
+    const rows = Array.from({ length: E.CUSTOMERS.maxJobs }, () => {
+      const row = make('div', 'shift-order'), label = make('span'), eta = make('strong'), pay = make('b'), fill = make('i');
+      row.append(label, eta, pay, fill);
+      orders.append(row);
+      return { row, label, eta, pay, fill };
+    });
+    function update(st) {
+      const c = state.customers;
+      setHidden(desk, !st || state.location !== 'basement' || state.runs !== 0 || !state.staff.sibling);
+      if (desk.hidden) return;
+      const jobs = c.jobs.map(j => E.customerJobStatus(state, j, st));
+      const recent = receipt?.customers === c && performance.now() < receipt.until;
+      const prep = jobs.find(v => v.phase === 'prep');
+      const opening = !jobs.length && c.waiting.some(t => t.siblingVisit === true);
+      const towers = state.machines.tower;
+      const goal = towers < cafe.machine.count ? 'Café needs ' + cafe.machine.count + ' towers' :
+        st.load > cafe.maxLoad ? 'Café needs heat ≤ ' + Math.round(cafe.maxLoad * 100) + '%' :
+        jobs.length ? 'Café needs a free slot' : 'Tournament Night is ready';
+      const title = opening ? 'Neighbour · “Can you save our family photos?”' :
+        prep ? (state.staff[prep.def.crew] ? E.lookup('staff', prep.def.crew).name + ' is setting up' : 'Setting up ' + prep.def.name) :
+        c.waiting.some(t => t.siblingVisit === 2) ? 'Your neighbour is back!' :
+        c.waiting.some(t => t.cafeVisit === 2) ? 'The gaming café is back!' :
+        jobs.some(v => v.job.siblingVisit === true) && !towers && state.machines.laptop < milestone ? 'Upgrade to finish sooner' :
+        c.waiting.some(t => t.type === 'lan') ? goal : 'First shift';
+      setText(message, recent ? receipt.text : title);
+      header.classList.toggle('shift-receipt', recent);
+      setText(tally, opening || recent ? '' : c.counters.completed ? money(c.counters.paid) + ' paid' :
+        jobs.length + '/' + E.CUSTOMERS.maxJobs + ' jobs');
+      rows.forEach(({ row, label, eta, pay, fill }, i) => {
+        const view = jobs[i];
+        setHidden(row, !view);
+        if (!view) return;
+        setText(label, view.def.name);
+        setText(eta, seconds(view.secondsLeft));
+        setText(pay, '+' + money(view.pay));
+        fill.style.transform = 'scaleX(' + view.progress + ')';
+      });
+      paintChoices(offers(st, jobs));
+    }
+    return { update, tell };
+  }
+
   // Experimental walk-in customers (phase 2a). Preview builds only: a status line under
   // Next step, a dialog of ticket and job cards, the log and one status announcement.
   // economy.js owns every number; this only shows it and forwards Accept, Decline, Cancel.
@@ -3388,14 +3572,23 @@
     const on = () => channel.preview && !!state?.customers?.enabled;
     const cafeReturn = 'The gaming café is back for another Tournament Night.';
     const neighbourReturn = 'Your neighbour is back for another photo backup.';
-    const secondBackup = ticket => channel.playtest === 'sibling-backup' && ticket.siblingVisit === 2;
+    const shift = channel.playtest === 'first-shift' ? createShiftDesk(acceptTicket, announce) : null;
+    const secondBackup = ticket => (shift || channel.playtest === 'sibling-backup') && ticket.siblingVisit === 2;
     const pct = value => Math.round(value * 100) + '%';
     const staffName = id => E.lookup('staff', id).name;
     const machineName = (id, n) => E.lookup('machine', id).name + (n === 1 ? '' : 's');
     const duration = seconds => E.formatDuration(Math.max(1, Math.ceil(seconds)));
     const tapRate = () => recentTapRate(performance.now());
-    const siblingBackup = job => channel.playtest === 'sibling-backup' && job.siblingVisit &&
+    const siblingBackup = job => (shift || channel.playtest === 'sibling-backup') && job.siblingVisit &&
       job.type === 'photos' && job.prep < contracts.get('photos').prep;
+
+    function acceptTicket(ticket) {
+      const result = E.acceptCustomer(state, ticket.id, tapRate());
+      if (!result.ok) return false;
+      const def = contracts.get(ticket.type);
+      log(`Accepted ${def.name} for the ${def.customer.toLowerCase()}.`, 'good');
+      return true;
+    }
 
     function needs(def, st) {
       const n = def.needs, list = [];
@@ -3529,11 +3722,9 @@
       accept.type = decline.type = 'button';
       accept.setAttribute('aria-describedby', noteId);
       accept.addEventListener('click', () => act(() => {
-        const result = E.acceptCustomer(state, ticket.id, tapRate());
-        if (!result.ok) return;
-        log(`Accepted ${def.name} for the ${def.customer.toLowerCase()}.`, 'good');
+        if (!acceptTicket(ticket)) return;
         const cafeBooking = (channel.playtest === 'cafe-setup' || channel.playtest === 'cafe-regular') && ticket.type === 'lan';
-        if (cafeBooking || secondBackup(ticket)) {
+        if (cafeBooking || secondBackup(ticket) || shift) {
           dialog.close();
           window.GameShell?.close();
         }
@@ -3728,6 +3919,7 @@
           }
           log(siblingJob ? paid : `${notice.def.name} done: +${money(notice.amount)} (${money(notice.extra)} over normal).`, 'good');
           dollhouse.customerDone(notice.job.id, '+' + money(notice.amount));
+          shift?.tell(notice.def.customer + ' paid ' + money(notice.amount));
           announce(paid);
           phases.delete(notice.job.id);
         }
@@ -3756,6 +3948,7 @@
       paintOrders();
       const hireTask = channel.playtest === 'sibling-backup' && $('sibling-hire-task');
       if (!on()) {
+        shift?.update(null);
         if (hireTask) setHidden(hireTask, true);
         setHidden(bar, true);
         if (dialog.open) dialog.close();
@@ -3763,6 +3956,7 @@
       }
       const st = E.stats(state);
       report(st);
+      shift?.update(st);
       if (hireTask) {
         const ticket = siblingHireTicket();
         const available = ticket && E.customerQuote(state, ticket.id).canAccept;

@@ -18,6 +18,8 @@
   updates.setAttribute('aria-label', 'Room updates and goals');
   updates.tabIndex = 0;
   const homes = new Map();
+  const firstShift = document.documentElement.dataset.playtest === 'first-shift';
+  if (firstShift) document.querySelector('.location-actions').append(id('customer-open'));
   function moveControl(node, parent) {
     const home = document.createComment(node.id || node.className);
     node.before(home); homes.set(node, home); parent.append(node);
@@ -29,7 +31,7 @@
     document.body.classList.toggle('compact-play', compact);
     if (compact) {
       document.querySelector('.room-panel').after(updates);
-      moveControl(id('customer-open'), document.querySelector('.location-actions'));
+      if (!firstShift) moveControl(id('customer-open'), document.querySelector('.location-actions'));
       if (document.documentElement.dataset.playtest === 'sibling-backup') {
         moveControl(id('customer-bar'), document.querySelector('.room-panel'));
       }

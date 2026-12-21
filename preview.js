@@ -8,7 +8,7 @@
     const preview = release !== 'live';
     const workingLaptopCounts = {
       'second-laptop-screen': 1, 'third-laptop-screen': 2, 'fourth-laptop-screen': 3, 'fifth-laptop-screen': 4,
-      'box-fan': 6, 'sibling-backup': 6,
+      'box-fan': 6, 'sibling-backup': 6, 'first-shift': 6,
     };
     const scenarios = ['nine-towers', 'nine-towers-lights', 'cafe-setup', 'cafe-regular', 'first-laptop', 'first-laptop-screen',
       ...Object.keys(workingLaptopCounts)];
@@ -23,7 +23,8 @@
       if (!scenario || scenario === 'first-laptop' || scenario === 'first-laptop-screen') return state;
 
       const cafe = scenario === 'cafe-setup' || scenario === 'cafe-regular';
-      const siblingBackup = scenario === 'sibling-backup';
+      const firstShift = scenario === 'first-shift';
+      const siblingBackup = scenario === 'sibling-backup' || firstShift;
       const workingLaptops = workingLaptopCounts[scenario];
       const inventory = workingLaptops ? [['machine', 'laptop', workingLaptops]] : cafe ? [
         ['machine', 'laptop', 10], ['machine', 'tower', 5], ['cooler', 'fan', 2],
@@ -35,11 +36,15 @@
         ['upgrade', 'macros', 1], ['upgrade', 'paste', 1], ['upgrade', 'ssd', 1],
       ];
       if (siblingBackup) inventory.push(['cooler', 'fan', 1]);
+      if (firstShift) inventory.push(['staff', 'sibling', 1]);
       for (const [kind, id, count] of inventory) {
         economy.earn(state, economy.bulkCost(state, kind, id, count));
         if (!economy.buyMany(state, kind, id, count).ok) throw new Error('Invalid playtest purchase: ' + id);
       }
-      if (siblingBackup) {
+      if (firstShift) {
+        // One tower or four laptops. The player books the backup before expanding.
+        economy.earn(state, economy.cost(state, 'machine', 'tower'));
+      } else if (siblingBackup) {
         economy.earn(state, economy.cost(state, 'staff', 'sibling'));
       } else if (!cafe) {
         const purchase = scenario === 'box-fan' ? ['cooler', 'fan'] : ['machine', workingLaptops ? 'laptop' : 'tower'];
@@ -54,6 +59,11 @@
         if (scenario === 'cafe-regular') ticket.cafeVisit = 1;
         customers.waiting.push(ticket);
         customers.counters.arrived++;
+        if (firstShift) {
+          customers.waiting.push({ id: ++customers.seq, type: 'science' });
+          customers.waiting.push({ id: ++customers.seq, type: 'lan', cafeVisit: 1 });
+          customers.counters.arrived += 2;
+        }
         customers.nextIn = economy.CUSTOMERS.gapSeconds[1];
       }
       Object.assign(state.flags, economy.legacyTipFlags(state));
