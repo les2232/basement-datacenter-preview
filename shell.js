@@ -30,6 +30,9 @@
     if (compact) {
       document.querySelector('.room-panel').after(updates);
       moveControl(id('customer-open'), document.querySelector('.location-actions'));
+      if (document.documentElement.dataset.playtest === 'sibling-backup') {
+        moveControl(id('customer-bar'), document.querySelector('.room-panel'));
+      }
       for (const node of [id('notice-slot'), id('incident-banner'), id('fire-rebuild'), id('goal-strip'),
         id('room-terms'), id('reputation'), document.querySelector('.room-foot'), id('news-ticker')]) moveControl(node, updates);
     } else {

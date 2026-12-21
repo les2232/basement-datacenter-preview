@@ -1970,7 +1970,8 @@
       for(const role of ['sibling','sysadmin','manager']) {
         const receipt=recentOrders.get(role);
         if(receipt && (!customers || now>=receipt.until)) recentOrders.delete(role);
-        const icon=recentOrders.get(role)?.icon;
+        const settingUp=role==='sibling' && customers?.jobs.some(job=>job.siblingSetup && job.phase==='prep' && job.queuedBehind==null);
+        const icon=settingUp?'setup':recentOrders.get(role)?.icon;
         const queued=customers?.jobs.filter(job=>job.crew===role && job.queuedBehind!=null).length||0;
         let mark=staffMarks.get(role);
         if(!icon && !queued) { if(mark) { mark.remove(); staffMarks.delete(role); } continue; }
@@ -2560,7 +2561,7 @@
       ticketLabels=new Map((customers?.waiting||[]).map(t=>[t.id,t.label]));
       crew.sync({location:state.location,machines:state.machines,coolers:state.coolers,staff:state.staff,towerBankCount,
         sysadminEnabled:state.staff.sysadminEnabled!==false,heat:room.dataset.heat||'cool',plant:!!equipped.plant,customers},now);
-      if(staffMarks.size || recentOrders.size || customers?.jobs.some(job=>job.queuedBehind!=null)) paintStaffMarks(customers,now);
+      if(staffMarks.size || recentOrders.size || customers?.jobs.length) paintStaffMarks(customers,now);
       paintJobs(customers,now);
       runCrew();
       updateAccents();

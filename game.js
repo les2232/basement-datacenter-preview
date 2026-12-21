@@ -482,6 +482,12 @@
         const blurb = make('span', 'card-blurb', def.blurb || '');
         blurb.hidden = !def.blurb;
         main.append(title, desc, blurb);
+        if (channel.playtest === 'sibling-backup' && def.id === 'sibling') {
+          const task = make('span', 'card-desc');
+          task.id = 'sibling-hire-task';
+          task.hidden = true;
+          main.append(task);
+        }
         // One short line of buying advice stays visible in the collapsed row.
         const advice = make('span', 'card-advice');
         const best = make('span', 'card-best');
@@ -680,18 +686,29 @@
     }
   }
 
+  function siblingHireTicket() {
+    if (channel.playtest !== 'sibling-backup' || state.staff.sibling || !state.customers?.enabled) return null;
+    return state.customers.waiting.find(ticket => ticket.siblingVisit && ticket.type === 'photos') || null;
+  }
+
   let coolingGainTimer;
   function buyPlain(card, count) {
     const firstFan = card.def.id === 'fan' && !state.coolers.fan && state.location === 'basement' &&
       state.runs === 0 && !state.fireRunBurned;
     const previousIncome = firstFan ? E.stats(state).spotIncome : null;
+    const backup = card.def.id === 'sibling' ? siblingHireTicket() : null;
     const result = E.buyMany(state, card.kind, card.def.id, count);
     if (!result.ok) return null;
     purchaseLog(card, result);
     feel.spend(card.el, result.cost, card.kind === 'upgrade');
     feel.purchase(result.count);
     revealLaptopPurchase(card.def.id, result.count);
+    if (backup && E.acceptCustomer(state, backup.id).ok) {
+      log('Little Sibling started setting up the neighbour’s photo backup.', 'good');
+      window.GameShell?.close();
+    }
     const st = render();
+    if (backup) customerDesk.update(true);
     if (firstFan && st.spotIncome - previousIncome >= .005) {
       revealRoomFromShop();
       const receipt = $('cooling-gain');
@@ -3366,7 +3383,7 @@
     const announcer = $('customer-announcement'), toggle = $('customers-toggle');
     const contracts = new Map(E.CONTRACTS.map(def => [def.id, def]));
     const cards = new Map();
-    let shownKey = '', phases = new Map(), lastSummary = '', bookKey = '';
+    let shownKey = '', phases = new Map(), lastSummary = '', bookKey = '', backupReceipt;
     const on = () => channel.preview && !!state?.customers?.enabled;
     const cafeReturn = 'The gaming café is back for another Tournament Night.';
     const pct = value => Math.round(value * 100) + '%';
@@ -3374,6 +3391,8 @@
     const machineName = (id, n) => E.lookup('machine', id).name + (n === 1 ? '' : 's');
     const duration = seconds => E.formatDuration(Math.max(1, Math.ceil(seconds)));
     const tapRate = () => recentTapRate(performance.now());
+    const siblingBackup = job => channel.playtest === 'sibling-backup' && job.siblingVisit &&
+      job.type === 'photos' && job.prep < contracts.get('photos').prep;
 
     function needs(def, st) {
       const n = def.needs, list = [];
@@ -3638,6 +3657,16 @@
 
     function summaryText(st) {
       const c = state.customers;
+      if (channel.playtest === 'sibling-backup') {
+        const setup = c.jobs.find(siblingBackup);
+        if (setup) {
+          const view = E.customerJobStatus(state, setup, st);
+          if (view.queuedBehind == null && view.phase === 'prep') return 'Little Sibling is setting up the neighbour’s photo backup.';
+          if (view.phase === 'running') return `The laptops are backing up the neighbour’s photos · ${pct(view.progress)}`;
+        }
+        if (backupReceipt?.customers === c && performance.now() < backupReceipt.until) return backupReceipt.text;
+        if (!c.jobs.length && siblingHireTicket()) return 'Your neighbour needs a photo backup. Hire Little Sibling in Staff.';
+      }
       const waiting = c.waiting.length ? `${c.waiting.length} waiting` : '';
       const job = c.jobs[0];
       const cafeIsBack = c.waiting.some(ticket => ticket.cafeVisit === 2);
@@ -3677,9 +3706,15 @@
           announce(text);
           if (!notice.away) dollhouse.customerOrder(accepted ? 'collect' : 'cool', notice);
         } else if (notice.type === 'completed') {
-          log(`${notice.def.name} done: +${money(notice.amount)} (${money(notice.extra)} over normal).`, 'good');
+          const siblingJob = siblingBackup(notice.job);
+          const paid = siblingJob ? `Neighbour paid ${money(notice.amount)} for the photo backup Little Sibling set up.`
+            : `${notice.def.name} done. Paid ${money(notice.amount)}.`;
+          if (siblingJob) {
+            backupReceipt = { customers: state.customers, text: paid, until: performance.now() + 15000 };
+          }
+          log(siblingJob ? paid : `${notice.def.name} done: +${money(notice.amount)} (${money(notice.extra)} over normal).`, 'good');
           dollhouse.customerDone(notice.job.id, '+' + money(notice.amount));
-          announce(`${notice.def.name} done. Paid ${money(notice.amount)}.`);
+          announce(paid);
           phases.delete(notice.job.id);
         }
       }
@@ -3705,13 +3740,24 @@
       toggle.setAttribute('aria-pressed', String(on()));
       setText(toggle, `Walk-in customers: ${on() ? 'On' : 'Off'}`);
       paintOrders();
+      const hireTask = channel.playtest === 'sibling-backup' && $('sibling-hire-task');
       if (!on()) {
+        if (hireTask) setHidden(hireTask, true);
         setHidden(bar, true);
         if (dialog.open) dialog.close();
         return;
       }
       const st = E.stats(state);
       report(st);
+      if (hireTask) {
+        const ticket = siblingHireTicket();
+        const available = ticket && E.customerQuote(state, ticket.id).canAccept;
+        if (available) {
+          const prep = contracts.get('photos').prep;
+          setText(hireTask, `Hire to start the neighbour’s photo backup. Setup takes ${duration(prep * E.CUSTOMERS.crewPrepMult)} instead of ${duration(prep)}.`);
+        }
+        setHidden(hireTask, !available);
+      }
       setHidden(bar, false);
       const text = summaryText(st);
       if (text !== lastSummary || force) setText(summary, lastSummary = text);
@@ -3804,6 +3850,7 @@
           return { id: job.id, type: job.type, phase: view.phase, progress: view.progress,
             prepProgress: job.prep > 0 ? Math.min(1, 1 - job.prepLeft / job.prep) : 1, prepLeft: job.prepLeft,
             queuedBehind: view.queuedBehind, reason: view.phase === 'paused' ? gap?.kind || null : null, share: job.share, crew: def.crew,
+            siblingSetup: siblingBackup(job),
             machine: def.needs.machine?.id || null, label: `${def.name} for the ${def.customer.toLowerCase()}: ${text}. Open Customers.` };
         }),
       };

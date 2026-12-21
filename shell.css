@@ -489,6 +489,7 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
   position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap;
 }
 .compact-play #customer-bar { min-height:0; padding-block:.4rem; }
+.compact-play .room-panel > #customer-bar { padding-inline:var(--s3); }
 .compact-play:has(#customer-bar[hidden]) #customer-open { display:none; }
 .compact-play #customer-open { padding:.25rem .45rem; }
 .compact-play .customer-view-label { display:none; }

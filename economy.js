@@ -1530,8 +1530,8 @@
   function queueCustomer(state, def, cafeVisit) {
     const c = state.customers;
     if (c.waiting.length >= CUSTOMERS.maxWaiting) {
-      // Keep the café's booked visit at the door until the player answers, even after a long absence.
-      const oldest = c.waiting.findIndex(ticket => !ticket.cafeVisit);
+      // The preview's booked visitors wait for an answer even after a long absence.
+      const oldest = c.waiting.findIndex(ticket => !ticket.cafeVisit && !ticket.siblingVisit);
       const [replaced] = c.waiting.splice(oldest, 1);
       if (c.managerReview?.ticketId === replaced.id) delete c.managerReview;
       c.counters.replaced++;
@@ -1640,6 +1640,7 @@
     const job = { id: ticketId, type: quote.def.id, share: quote.share, rate,
       work, done: 0, prepLeft: quote.prep, prep: quote.prep };
     if (quote.ticket.cafeVisit) job.cafeVisit = quote.ticket.cafeVisit;
+    if (quote.ticket.siblingVisit) job.siblingVisit = true;
     c.jobs.push(job);
     c.counters.accepted++;
     return job;
@@ -1919,6 +1920,7 @@
     let restoredCafeVisit = false;
     function restoreTicket(t) {
       const ticket = { id: t.id, type: t.type };
+      if (t.id === 1 && t.type === 'photos' && t.siblingVisit === true) ticket.siblingVisit = true;
       if (!restoredCafeVisit && t.type === 'lan' && (t.cafeVisit === 1 || t.cafeVisit === 2)) {
         ticket.cafeVisit = t.cafeVisit;
         restoredCafeVisit = true;
