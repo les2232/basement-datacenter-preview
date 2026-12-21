@@ -1517,6 +1517,9 @@
     if (c.waiting.some(t => t.cafeVisit) || c.jobs.some(j => j.cafeVisit)) {
       pool = pool.filter(def => def.id !== 'lan');
     }
+    if (c.waiting.some(t => t.siblingVisit) || c.jobs.some(j => j.siblingVisit)) {
+      pool = pool.filter(def => def.id !== 'photos');
+    }
     if (pool.some(def => !waiting.has(def.id))) pool = pool.filter(def => !waiting.has(def.id));
     // The very first customer brings a job with no requirements, so the first contract can't pause.
     if (c.counters.arrived === 0 && pool.some(def => !Object.keys(def.needs).length)) {
@@ -1527,7 +1530,7 @@
     return queueCustomer(state, def);
   }
 
-  function queueCustomer(state, def, cafeVisit) {
+  function queueCustomer(state, def, visit) {
     const c = state.customers;
     if (c.waiting.length >= CUSTOMERS.maxWaiting) {
       // The preview's booked visitors wait for an answer even after a long absence.
@@ -1536,12 +1539,33 @@
       if (c.managerReview?.ticketId === replaced.id) delete c.managerReview;
       c.counters.replaced++;
     }
-    const ticket = { id: ++c.seq, type: def.id };
-    if (cafeVisit) ticket.cafeVisit = cafeVisit;
+    const ticket = { id: ++c.seq, type: def.id, ...visit };
     c.waiting.push(ticket);
     c.counters.arrived++;
     noteCustomer(state, { type: 'arrived', ticket, def });
     return ticket;
+  }
+
+  function queueSiblingReturn(state) {
+    // A pre-update save may already have an ordinary photo request at the door.
+    const waiting = state.customers.waiting.find(ticket => ticket.type === 'photos');
+    if (!waiting) return queueCustomer(state, CONTRACT_BY_ID.photos, { siblingVisit: 2 });
+    waiting.siblingVisit = 2;
+    return waiting;
+  }
+
+  // Called once on load in the sibling preview's own save slot. The old version kept
+  // aggregate completion counts, but no crew record after payment. Recognise its
+  // completed first playtest; newer saves schedule the return at the actual payout.
+  function restoreSiblingReturn(state) {
+    if (state.flags.siblingReturnChecked) return null;
+    state.flags.siblingReturnChecked = true;
+    const c = state.customers;
+    if (!c?.enabled || state.runs || state.location !== 'basement' || !state.staff.sibling ||
+        !state.customerHistory.photos?.completed || !c.counters.completed ||
+        c.counters.declined || c.counters.cancelled || c.jobs.some(j => j.siblingVisit) ||
+        c.waiting.some(t => t.siblingVisit)) return null;
+    return queueSiblingReturn(state);
   }
 
   // Arrivals follow the clock, live or away. A fourth walk-in replaces the oldest ordinary ticket.
@@ -1640,7 +1664,7 @@
     const job = { id: ticketId, type: quote.def.id, share: quote.share, rate,
       work, done: 0, prepLeft: quote.prep, prep: quote.prep };
     if (quote.ticket.cafeVisit) job.cafeVisit = quote.ticket.cafeVisit;
-    if (quote.ticket.siblingVisit) job.siblingVisit = true;
+    if (quote.ticket.siblingVisit) job.siblingVisit = quote.ticket.siblingVisit;
     c.jobs.push(job);
     c.counters.accepted++;
     return job;
@@ -1901,7 +1925,11 @@
         c.counters.extra += amount - job.work;
         paid += amount;
         noteCustomer(state, { type: 'completed', job, def: CONTRACT_BY_ID[job.type], amount, extra: amount - job.work });
-        if (job.cafeVisit === 1) queueCustomer(state, CONTRACT_BY_ID.lan, 2);
+        if (job.cafeVisit === 1) queueCustomer(state, CONTRACT_BY_ID.lan, { cafeVisit: 2 });
+        if (job.siblingVisit === true) {
+          state.flags.siblingReturnChecked = true;
+          if (job.prep === CONTRACT_BY_ID.photos.prep * CUSTOMERS.crewPrepMult) queueSiblingReturn(state);
+        }
       }
     }
     return paid;
@@ -1918,9 +1946,14 @@
     const ids = new Set();
     const valid = t => t && CONTRACT_BY_ID[t.type] && Number.isSafeInteger(t.id) && t.id > 0 && t.id <= seq && !ids.has(t.id) && ids.add(t.id);
     let restoredCafeVisit = false;
+    let restoredSiblingVisit = false;
     function restoreTicket(t) {
       const ticket = { id: t.id, type: t.type };
-      if (t.id === 1 && t.type === 'photos' && t.siblingVisit === true) ticket.siblingVisit = true;
+      if (!restoredSiblingVisit && t.type === 'photos' &&
+          (t.id === 1 ? t.siblingVisit === true : t.siblingVisit === 2)) {
+        ticket.siblingVisit = t.siblingVisit;
+        restoredSiblingVisit = true;
+      }
       if (!restoredCafeVisit && t.type === 'lan' && (t.cafeVisit === 1 || t.cafeVisit === 2)) {
         ticket.cafeVisit = t.cafeVisit;
         restoredCafeVisit = true;
@@ -3794,7 +3827,7 @@
     GOALS, GOAL_TEMPLATES, ensureGoals, goalList, claimGoal, swapGoal,
     serialize, deserialize,
     CUSTOMERS, CONTRACTS, contractRate, contractFix, contractsPausedBy, setCustomersEnabled, customerQuote, acceptCustomer, declineCustomer, cancelCustomerJob,
-    customerJobStatus, customerOrders, setCustomerOrder, tickCustomers, takeCustomerNotices, contractPool,
+    customerJobStatus, customerOrders, setCustomerOrder, tickCustomers, takeCustomerNotices, contractPool, restoreSiblingReturn,
     formatMoney, formatExactMoney, formatShortMoney, NOTATIONS, setNotation, getNotation,
     formatRate, formatNumber, formatDuration, formatPayback, formatAffordable,
   };

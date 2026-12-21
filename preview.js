@@ -57,6 +57,7 @@
         customers.nextIn = economy.CUSTOMERS.gapSeconds[1];
       }
       Object.assign(state.flags, economy.legacyTipFlags(state));
+      if (siblingBackup) economy.restoreSiblingReturn(state);
       return state;
     }
 

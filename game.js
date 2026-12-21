@@ -688,7 +688,7 @@
 
   function siblingHireTicket() {
     if (channel.playtest !== 'sibling-backup' || state.staff.sibling || !state.customers?.enabled) return null;
-    return state.customers.waiting.find(ticket => ticket.siblingVisit && ticket.type === 'photos') || null;
+    return state.customers.waiting.find(ticket => ticket.siblingVisit === true && ticket.type === 'photos') || null;
   }
 
   let coolingGainTimer;
@@ -2791,6 +2791,7 @@
     requestPersistentStorage();
     const saved = readSave();
     state = saved ? E.deserialize(saved, Date.now()) : channel.initialState(E, Date.now());
+    if (saved && channel.playtest === 'sibling-backup') E.restoreSiblingReturn(state);
     // The customer experiment runs only in preview builds, even if a backup code carries it over.
     if (!channel.preview && state.customers?.enabled) E.setCustomersEnabled(state, false);
     guidance.initialize(!!saved);
@@ -3386,6 +3387,8 @@
     let shownKey = '', phases = new Map(), lastSummary = '', bookKey = '', backupReceipt;
     const on = () => channel.preview && !!state?.customers?.enabled;
     const cafeReturn = 'The gaming café is back for another Tournament Night.';
+    const neighbourReturn = 'Your neighbour is back for another photo backup.';
+    const secondBackup = ticket => channel.playtest === 'sibling-backup' && ticket.siblingVisit === 2;
     const pct = value => Math.round(value * 100) + '%';
     const staffName = id => E.lookup('staff', id).name;
     const machineName = (id, n) => E.lookup('machine', id).name + (n === 1 ? '' : 's');
@@ -3529,7 +3532,8 @@
         const result = E.acceptCustomer(state, ticket.id, tapRate());
         if (!result.ok) return;
         log(`Accepted ${def.name} for the ${def.customer.toLowerCase()}.`, 'good');
-        if ((channel.playtest === 'cafe-setup' || channel.playtest === 'cafe-regular') && ticket.type === 'lan') {
+        const cafeBooking = (channel.playtest === 'cafe-setup' || channel.playtest === 'cafe-regular') && ticket.type === 'lan';
+        if (cafeBooking || secondBackup(ticket)) {
           dialog.close();
           window.GameShell?.close();
         }
@@ -3538,7 +3542,8 @@
         if (E.declineCustomer(state, ticket.id)) log(`Declined ${def.name}. The ${def.customer.toLowerCase()} left.`);
       }));
       actions.append(accept, decline);
-      li.append(make('h4', null, def.name), make('p', 'customer-who', def.customer));
+      li.append(make('h4', null, def.name), make('p', 'customer-who', secondBackup(ticket) ? 'Neighbour · Second booking' : def.customer));
+      if (secondBackup(ticket)) li.append(make('p', 'customer-note', '“Little Sibling, I found another memory card. Could you back this one up too?”'));
       if (ticket.cafeVisit === 2) li.append(make('p', 'customer-note', '“We’re back! Can we book those towers again?”'));
       li.append(needList, pay, note, actions);
       return { li, update(st) {
@@ -3580,7 +3585,7 @@
       }));
       const actions = make('div', 'customer-actions');
       actions.append(cancel);
-      const customer = job.cafeVisit === 2 ? def.customer + ' · Second booking' : def.customer;
+      const customer = job.cafeVisit === 2 || secondBackup(job) ? def.customer + ' · Second booking' : def.customer;
       li.append(make('h4', null, def.name), make('p', 'customer-who', customer), bar, status, fix, pay, actions);
       return { li, update(st) {
         const live = state.customers.jobs.find(j => j.id === job.id);
@@ -3661,10 +3666,15 @@
         const setup = c.jobs.find(siblingBackup);
         if (setup) {
           const view = E.customerJobStatus(state, setup, st);
-          if (view.queuedBehind == null && view.phase === 'prep') return 'Little Sibling is setting up the neighbour’s photo backup.';
-          if (view.phase === 'running') return `The laptops are backing up the neighbour’s photos · ${pct(view.progress)}`;
+          const second = secondBackup(setup);
+          if (view.queuedBehind == null && view.phase === 'prep') return `Little Sibling is setting up the neighbour’s ${second ? 'second ' : ''}photo backup.`;
+          if (view.phase === 'running') return `The laptops are backing up the neighbour’s ${second ? 'second batch of photos' : 'photos'} · ${pct(view.progress)}`;
         }
-        if (backupReceipt?.customers === c && performance.now() < backupReceipt.until) return backupReceipt.text;
+        const receipt = backupReceipt?.customers === c && performance.now() < backupReceipt.until ? backupReceipt.text : '';
+        if (c.waiting.some(secondBackup)) {
+          return (receipt ? receipt + ' They’re back for another backup.' : neighbourReturn) + ' Open Customers.';
+        }
+        if (receipt && !setup) return receipt;
         if (!c.jobs.length && siblingHireTicket()) return 'Your neighbour needs a photo backup. Hire Little Sibling in Staff.';
       }
       const waiting = c.waiting.length ? `${c.waiting.length} waiting` : '';
@@ -3693,6 +3703,9 @@
           if (notice.ticket.cafeVisit === 2) {
             log(cafeReturn, 'good');
             feel.showMoment(cafeReturn, false);
+          } else if (secondBackup(notice.ticket)) {
+            log(neighbourReturn, 'good');
+            announce(summaryText(st));
           } else {
             log(`A customer walked in: ${notice.def.customer}, ${notice.def.name}.`);
             announce(`Customer waiting: ${notice.def.name}.`);
@@ -3707,7 +3720,8 @@
           if (!notice.away) dollhouse.customerOrder(accepted ? 'collect' : 'cool', notice);
         } else if (notice.type === 'completed') {
           const siblingJob = siblingBackup(notice.job);
-          const paid = siblingJob ? `Neighbour paid ${money(notice.amount)} for the photo backup Little Sibling set up.`
+          const booking = secondBackup(notice.job) ? 'second photo backup' : 'first photo backup';
+          const paid = siblingJob ? `Neighbour paid ${money(notice.amount)} for the ${booking} Little Sibling set up.`
             : `${notice.def.name} done. Paid ${money(notice.amount)}.`;
           if (siblingJob) {
             backupReceipt = { customers: state.customers, text: paid, until: performance.now() + 15000 };
@@ -3804,7 +3818,10 @@
         found[0].focus({ preventScroll: true });
       } else $('customer-close').focus();
     }
-    openButton.addEventListener('click', () => open());
+    openButton.addEventListener('click', () => {
+      const returning = state.customers?.waiting.find(secondBackup);
+      open(returning ? { ticket: returning.id } : null);
+    });
     $('customer-close').addEventListener('click', () => dialog.close());
 
     // What the room shows: who is waiting and how each job is doing, with the same words
@@ -3839,8 +3856,9 @@
       return {
         waiting: c.waiting.map(ticket => {
           const def = contracts.get(ticket.type), status = ticketReady(ticket, st, now);
+          const arrival = secondBackup(ticket) ? neighbourReturn : ticket.cafeVisit === 2 ? cafeReturn : `${def.customer} is waiting: ${def.name}.`;
           return { id: ticket.id, type: ticket.type, ready: status.ready === 'ok' ? 'ok' : status.ready + ':' + status.reason,
-            label: `${ticket.cafeVisit === 2 ? cafeReturn : def.customer + ' is waiting: ' + def.name + '.'} ${status.note} Open Customers.` };
+            label: `${arrival} ${status.note} Open Customers.` };
         }),
         jobs: c.jobs.map(job => {
           const def = contracts.get(job.type), view = E.customerJobStatus(state, job, st);
@@ -3851,7 +3869,7 @@
             prepProgress: job.prep > 0 ? Math.min(1, 1 - job.prepLeft / job.prep) : 1, prepLeft: job.prepLeft,
             queuedBehind: view.queuedBehind, reason: view.phase === 'paused' ? gap?.kind || null : null, share: job.share, crew: def.crew,
             siblingSetup: siblingBackup(job),
-            machine: def.needs.machine?.id || null, label: `${def.name} for the ${def.customer.toLowerCase()}: ${text}. Open Customers.` };
+            machine: def.needs.machine?.id || null, label: `${secondBackup(job) ? 'Second photo backup' : def.name} for the ${def.customer.toLowerCase()}: ${text}. Open Customers.` };
         }),
       };
     }
