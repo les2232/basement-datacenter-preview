@@ -4214,7 +4214,7 @@
           const gap = view.shortfalls[0];
           const text = view.queuedBehind != null ? 'waiting for ' + staffName(def.crew)
             : view.phase === 'prep' ? 'preparing' : view.phase === 'paused' ? `paused, ${reasonText(gap)}` : `${pct(view.progress)} done`;
-          return { id: job.id, type: job.type, phase: view.phase, progress: view.progress,
+          return { id: job.id, type: job.type, phase: view.phase, progress: view.progress, secondsLeft: view.secondsLeft,
             prepProgress: job.prep > 0 ? Math.min(1, 1 - job.prepLeft / job.prep) : 1, prepLeft: job.prepLeft,
             queuedBehind: view.queuedBehind, reason: view.phase === 'paused' ? gap?.kind || null : null, share: job.share, crew: def.crew,
             siblingSetup: siblingBackup(job),

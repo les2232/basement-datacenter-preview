@@ -598,28 +598,43 @@
       +face('side',26,28,8,traced('M0 2q4 -17 14 -19q7 -2 7 12v5','none','#4f9eaa',3));
   }
   const siblingColors=['#cf8c69','#e1ae89','#614b49','#b5cd91'];
-  // Keep the stool and feet planted. The shift in weight and the near hand
-  // reaching over the desk have to read at phone scale.
-  function siblingAtDesk(working,tapping=false){
-    const [shirt,skin,hair,pants]=siblingColors;
-    const stool=ellipse(-1,1,16,4,'#392d3c45')
+  // The stool stays at the middle desk even when the operator walks away.
+  function siblingStool(){
+    return ellipse(-1,1,16,4,'#392d3c45')
       +traced('M-11 -11l-2 12M-5 -11l0 8M0 -11l1 13','none','#674f56',2.6)
       +ellipse(-6,-10,9,3,'#785455')+ellipse(-6,-12,9,3,'#c78e66');
+  }
+  function siblingFace(){
+    const [,skin,hair]=siblingColors;
+    return ellipse(0,0,6.7,7.3,skin)
+      +traced('M-6 4q-5-13 6-13q8 0 8 9l-4-4-6 1-1 6z',hair,'none')
+      +traced('M-3 -7q5 -2 9 2','none','#a07a69',1.5)
+      +ellipse(4,0,1.2,1.2,'#483d46')+ellipse(3,3,1.8,.9,'#cf806c');
+  }
+  function siblingStep(stride){
+    const [shirt,skin,,pants]=siblingColors;
+    return ellipse(0,1,11,3,'#392d3c45')
+      +traced(stride?'M-3 -16l-7 14M2 -16l6 15':'M-3 -16l5 7-4 8M3 -16l4 6-5 5','none',pants,4.4)
+      +traced(stride?'M-11 -1h5M8 0h5':'M-3 0h5M1 -5h5','none','#534757',3)
+      +traced(stride?'M4 -25l6 9 4 -1':'M4 -25l4 12','none','#c68b6b',4)
+      +traced('M-7 -16l1 -11q5 -6 13 0l1 12q-8 3-15-1z',shirt,'#6d5154',1)
+      +group(siblingFace(),'translate(2 -36)')
+      +traced(stride?'M-3 -25l-7 7-1 5':'M-3 -25l3 9 7 2','none',skin,4);
+  }
+  function siblingAtDesk(working,tapping=false){
+    const [shirt,skin,,pants]=siblingColors;
     const legs=working?'M-1 -17l-3 16M5 -17l3 15':'M-5 -14l8 2 -2 11M-1 -15l9 1 2 12';
     const shoes=working?'M-5 0h5M7 -1h5':'M0 0h5M9 -1h5';
     const torso=working?'M-5 -17l3 -10q4 -7 13 -2l-2 14q-7 2-14-2z':'M-12 -13l1 -11q5 -5 13 1l1 11q-6 2-15-1z';
     const farArm=working?'M9 -28l5 1 2 -10 3 -1':'M0 -21l6 4 4 -2';
     const hand=working ? (tapping?'M3 -27l10 2 8 -11h3':'M3 -27l8 4 6 -17h3')
       : (tapping?'M-5 -21l8 1 8 -13h3':'M-6 -21l3 7 10 -1');
-    const face=ellipse(0,0,6.7,7.3,skin)
-      +traced('M-6 4q-5-13 6-13q8 0 8 9l-4-4-6 1-1 6z',hair,'none')
-      +traced('M-3 -7q5 -2 9 2','none','#a07a69',1.5)
-      +ellipse(4,0,1.2,1.2,'#483d46')+ellipse(3,3,1.8,.9,'#cf806c');
     const head=working ? (tapping?'translate(7 -36)':'translate(4 -38)')
       : (tapping?'translate(0 -30)':'translate(-5 -31)');
-    return stool+traced(legs,'none',pants,4.5)+traced(shoes,'none','#534757',3)
+    return (working?ellipse(2,1,12,3,'#241d3d59'):'')
+      +traced(legs,'none',pants,4.5)+traced(shoes,'none','#534757',3)
       +traced(farArm,'none','#c68b6b',3.8)+traced(torso,shirt,'#6d5154',1)
-      +group(face,head)+traced(hand,'none','#774e47',5.6)+traced(hand,'none',skin,3.9);
+      +group(siblingFace(),head)+traced(hand,'none','#774e47',5.6)+traced(hand,'none',skin,3.9);
   }
   // Poses: idle is the original standing figure. walk1/walk2 are the two steps of a
   // stride with the role's kit in hand, work faces the equipment, type is the
@@ -1250,6 +1265,7 @@
     ...(globalThis.GameChannel?.playtest==='first-shift'?{
       'sibling-seat':()=>siblingAtDesk(false),'sibling-seat-type':()=>siblingAtDesk(false,true),
       'sibling-reach':()=>siblingAtDesk(true),'sibling-reach-type':()=>siblingAtDesk(true,true),
+      'sibling-walk1':()=>siblingStep(true),'sibling-walk2':()=>siblingStep(false),
     }:{}),
     'sysadmin-walk1':()=>worker('sysadmin','walk1'),'sysadmin-walk2':()=>worker('sysadmin','walk2'),'sysadmin-work':()=>worker('sysadmin','work'),
     'manager-walk1':()=>worker('manager','walk1'),'manager-walk2':()=>worker('manager','walk2'),'manager-work':()=>worker('manager','work')};
@@ -1378,7 +1394,7 @@
     maxQueue:3, maxWalkers:3,
     cell:6, reach:7,     // path grid and a worker's clearance around furniture
   };
-  // Little Sibling stays at the bench: their jobs keep running, so they keep typing.
+  // Little Sibling has a dedicated workstation route, separate from installers.
   const crewRoles=['sysadmin','manager'];
   // Who sets up equipment the player bought. Staff purchases are credited to the buyer.
   const installers={cooler:['sysadmin','manager'],machine:['manager','sysadmin']};
@@ -1563,6 +1579,69 @@
   }
   // Clutter cartons that appear with the room's stage. Customers keep clear of them always.
   const stageClutter=[[10,84,20,22,26]];
+  function advance(actor,dt) {
+    actor.travelled=Math.min(actor.length,actor.travelled+CREW.speed*dt/1000);
+    actor.walked+=dt;
+    let left=actor.travelled;
+    const p=actor.path;
+    for(let k=1;k<p.length;k++) {
+      const seg=Math.hypot(p[k][0]-p[k-1][0],p[k][1]-p[k-1][1]);
+      if(left<=seg||k===p.length-1) {
+        const t=seg?Math.min(1,left/seg):1;
+        const u=p[k-1][0]+(p[k][0]-p[k-1][0])*t, v=p[k-1][1]+(p[k][1]-p[k-1][1])*t;
+        const dx=floorPoint(u,v)[0]-floorPoint(actor.u,actor.v)[0];
+        if(Math.abs(dx)>.01) actor.facing=dx>0?1:-1;
+        actor.u=u;actor.v=v;
+        break;
+      }
+      left-=seg;
+    }
+    return actor.travelled>=actor.length;
+  }
+  // All three work surfaces share a clear front aisle. Step out around
+  // the stool when crossing it. Keep the same walking speed as the crew.
+  function createSiblingRoute() {
+    const home=slots.sibling[0], stops=[serviceSpot('laptop',0),home,serviceSpot('laptop',2)];
+    const actor={u:home[0],v:home[1],facing:1,walked:0,station:1,walking:false};
+    let lastTime=0, jobId=null, start=0, visit=false;
+    function step(now,job,enabled,still) {
+      const dt=Math.min(100,Math.max(0,now-lastTime));
+      lastTime=now;
+      if(!enabled || still) {
+        jobId=null;
+        Object.assign(actor,{u:home[0],v:home[1],facing:1,walked:0,station:1,walking:false});
+        return actor;
+      }
+      const own=job?.crew==='sibling' && job.queuedBehind==null;
+      if(own && job.phase==='paused' && job.id===jobId) return actor;
+      let station=1;
+      if(own && job.phase==='running') {
+        if(job.id!==jobId) {
+          jobId=job.id;
+          start=job.progress;
+          // Allow about three seconds for the walk and three for typing.
+          visit=job.secondsLeft>=6;
+        }
+        // Match the remaining work, including when an upgrade speeds it up.
+        const fraction=(job.progress-start)/Math.max(.0001,1-start);
+        if(fraction>=.84 || job.secondsLeft<=1.1) visit=false;
+        if(visit) station=fraction<.42?2:0;
+      } else jobId=null;
+
+      if(station!==actor.station) {
+        const path=[[actor.u,actor.v]];
+        if((actor.u<90 || station===0) && actor.v<236) path.push([105,237]);
+        path.push(stops[station]);
+        Object.assign(actor,{station,path,length:pathLength(path),travelled:0,walked:0,walking:true});
+      }
+      if(actor.walking && advance(actor,dt)) {
+        actor.walking=false;
+        actor.facing=1;
+      }
+      return actor;
+    }
+    return {step};
+  }
   function createCrew({heatOf=()=>0}={}) {
     const actors=new Map(), credits=new Map(), grids=new Map(), pendingCollections=new Map();
     let location=null, counts={}, view=null, last=0, floorPlan='', hasCustomerView=false, jobs=new Map();
@@ -1776,25 +1855,6 @@
         tx=floorPoint(u+w/2,v+d/2)[0];
       }
       actor.facing=tx>=x?1:-1;
-    }
-    function advance(actor,dt) {
-      actor.travelled=Math.min(actor.length,actor.travelled+CREW.speed*dt/1000);
-      actor.walked+=dt;
-      let left=actor.travelled;
-      const p=actor.path;
-      for(let k=1;k<p.length;k++) {
-        const seg=Math.hypot(p[k][0]-p[k-1][0],p[k][1]-p[k-1][1]);
-        if(left<=seg||k===p.length-1) {
-          const t=seg?Math.min(1,left/seg):1;
-          const u=p[k-1][0]+(p[k][0]-p[k-1][0])*t, v=p[k-1][1]+(p[k][1]-p[k-1][1])*t;
-          const dx=floorPoint(u,v)[0]-floorPoint(actor.u,actor.v)[0];
-          if(Math.abs(dx)>.01) actor.facing=dx>0?1:-1;
-          actor.u=u;actor.v=v;
-          break;
-        }
-        left-=seg;
-      }
-      return actor.travelled>=actor.length;
     }
     function goHome(actor,now) {
       actor.task=null;actor.lastBusy=now;
@@ -2057,7 +2117,8 @@
     const cat=create('g',{'aria-hidden':'true'});
     let catTail=null, tailAngle=0, deskLight=null;
     let upperShelf=null;
-    let siblingDuty=false;
+    const siblingGroup=groups.get('sibling'), siblingRoute=createSiblingRoute();
+    let siblingJob=null, stool=null, activeMonitor=null;
     const laptopScreens = [];
     const phosphor = svg.querySelector('#doll-laptop-phosphor');
     let laptopsThrottled = false;
@@ -2171,19 +2232,9 @@
           signOn = neonLit;
         }
       }
-      // Little Sibling keeps earning between customers, sitting back for
-      // occasional taps, then standing to type in bursts during a booking.
-      const sibling = groups.get('sibling').sprites[0]?.querySelector('use');
-      if (sibling) {
-        let href;
-        if (playtest==='first-shift' && lastLocation==='basement') {
-          const moving=!still && !editing && !document.hidden && siblingHalfMs;
-          const beat=Math.floor(now/225)%7; // Three quick taps, then a short pause.
-          const tap=moving && (siblingDuty ? beat%2===1 : now%2200<360);
-          href=(siblingDuty?'#doll-sibling-reach':'#doll-sibling-seat')+(tap?'-type':'');
-        } else {
-          href=!still && siblingHalfMs && Math.floor(now / siblingHalfMs) % 2 ? '#doll-sibling-type' : '#doll-sibling';
-        }
+      const sibling = siblingGroup.sprites[0]?.querySelector('use');
+      if (sibling && league<0) {
+        const href=!still && siblingHalfMs && Math.floor(now / siblingHalfMs) % 2 ? '#doll-sibling-type' : '#doll-sibling';
         if (sibling.getAttribute('href') !== href) sibling.setAttribute('href', href);
       }
       if (!still && room.dataset.heat === 'hot') {
@@ -2425,6 +2476,58 @@
       paintQueue(waiting);
       fitHits();
     }
+    function focusMonitor(screen) {
+      if(!screen) {
+        if(activeMonitor?.parentNode) activeMonitor.remove();
+        return;
+      }
+      if(!activeMonitor) {
+        activeMonitor=create('g',{class:'doll-sibling-focus','aria-hidden':'true'});
+        activeMonitor.innerHTML=face('front',-1,4.1,25,
+          '<rect x=".6" y=".6" width="27" height="19" rx="2" fill="none" stroke="#ffdc65" stroke-width="2.8"/>'
+          +traced('M10 22h8l-4 5z','#fff2a5','#513147',1))
+          +tile(2,11,22,5,2.1,'#ffbe56')+tile(4,12,18,2,2.2,'#fff6c8');
+      }
+      if(activeMonitor.parentNode!==screen) screen.append(activeMonitor);
+    }
+    // Keep the operator on the existing layer in front of the desk drawers.
+    // Only the body moves. The stool stays at the original service spot.
+    function paintSibling(now,still) {
+      const body=siblingGroup.sprites[0]?.querySelector('use');
+      if(!body || league<0) {
+        if(stool) {
+          stool.remove(); stool=null;
+          body?.removeAttribute('transform');
+          delete siblingGroup.node.dataset.activity;
+          focusMonitor(null);
+          siblingRoute.step(now,null,false,true);
+        }
+        return false;
+      }
+      if(!stool) {
+        stool=create('g',{class:'doll-stool'});
+        stool.innerHTML=siblingStool();
+        body.before(stool);
+      }
+      const ready=upgraded && !installationPending && !laptops.node.classList.contains('is-installing');
+      const pose=siblingRoute.step(now,siblingJob,ready,still);
+      const paused=siblingJob?.phase==='paused';
+      const working=siblingJob && !paused;
+      const [x,y]=floorPoint(pose.u,pose.v), [hx,hy]=floorPoint(...slots.sibling[0]);
+      const lift=pose.walking?Math.abs(Math.sin(pose.walked/CREW.stepMs*Math.PI))*1.4:0;
+      const transform='translate('+round(x-hx)+' '+round(y-hy-lift)+')'+(pose.facing<0?' scale(-1 1)':'');
+      if(body.getAttribute('transform')!==transform) body.setAttribute('transform',transform);
+      const beat=Math.floor(now/225)%7;
+      const tap=!still && !paused && (working?beat%2===1:now%2200<360);
+      const action=paused?'paused':pose.walking?'walking':working?'typing':'seated';
+      const href=pose.walking ? '#doll-sibling-walk'+(1+Math.floor(pose.walked/CREW.stepMs)%2)
+        : '#doll-sibling-'+(siblingJob?'reach':'seat')+(tap?'-type':'');
+      if(body.getAttribute('href')!==href) body.setAttribute('href',href);
+      if(siblingGroup.node.dataset.activity!==action) siblingGroup.node.dataset.activity=action;
+      if(staffMarks.has('sibling')) positionStaffMark(staffMarks.get('sibling'),pose.u,pose.v);
+      focusMonitor(working && ready && !pose.walking ? laptopScreens[pose.station] : null);
+      return pose.walking && !paused;
+    }
     // Walkers move on animation frames only while someone is out on the floor and the
     // room is on screen. Reduced motion keeps everyone at their post and switches poses.
     // Walking is paced at 25 steps a second, in the stop-motion spirit of the dollhouse.
@@ -2435,8 +2538,9 @@
       if(crewPaused()) return;
       const still=crewStill();
       crew.step(now,still,fromFrame);
+      const siblingMoving=playtest==='first-shift' && paintSibling(now,still);
       paintCrew();
-      if(!crewFrame && !crewTimer && !still && crew.busy()) {
+      if(!crewFrame && !crewTimer && !still && (siblingMoving || crew.busy())) {
         crewTimer=setTimeout(()=>{
           crewTimer=0;
           crewFrame=requestAnimationFrame(time=>{crewFrame=0;runCrew(time,true);});
@@ -2716,7 +2820,7 @@
     }
 
     // customers: the read-only view of walk-in customers from the game, or null when they are
-    // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
+    // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,secondsLeft,prepProgress,prepLeft,
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
     function render(state,stage,drops,customers=null,litLaptops=basementLaptops.length,workstationOrdered=false) {
       const locationChanged=lastLocation!==state.location;
@@ -2886,7 +2990,8 @@
           changed=true;
         }
       }
-      siblingDuty=!!customers?.jobs.some(job=>job.crew==='sibling' && (job.phase==='running'||(job.phase==='prep'&& job.queuedBehind==null)));
+      const assigned=league>=0 && customers?.jobs.filter(job=>job.crew==='sibling' && job.queuedBehind==null);
+      siblingJob=assigned && (assigned.find(job=>job.phase==='running') || assigned.find(job=>job.phase==='prep') || assigned[0]);
       const siblingRate=window.Economy.lookup('staff','sibling')?.jobsPerSecond[state.staff.sibling-1]||0;
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
       const now=performance.now();
@@ -2923,7 +3028,7 @@
     return {render,setDecor,credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
   }
   // The floor planner and crew are exposed for the Node tests and tools/perf-staff.js.
-  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,roomSlots,laptopLayout,leagueLevel,furniture,CREW,
+  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,createSiblingRoute,floorGrid,findPath,serviceSpot,slots,roomSlots,laptopLayout,leagueLevel,furniture,CREW,
     customerSpots,jobAnchor,visitorLooks,contractArt,footprints,equipmentHeight,floorPoint,workerRect,overlaps,unitBox}};
   if (typeof module === 'object' && module.exports) module.exports = window.RoomScene;
 })();
