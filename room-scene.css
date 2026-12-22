@@ -37,6 +37,7 @@
 .doll-led { border-radius:50%; background:#b8f8d3; }
 /* The basement laptop's display supplies its steady light. A customer's
    existing coloured indicator still appears when a job uses the machine. */
+#room[data-location="warehouse"] .doll-lights:not(.doll-lights-job) .doll-laptop-led,
 #room[data-location="basement"] .doll-lights:not(.doll-lights-job) .doll-laptop-led { display:none; }
 .doll-laptop-glow { transition:opacity .65s ease-out; }
 /* One purchase animation. Leave the SVG itself in its finished, printable state. */

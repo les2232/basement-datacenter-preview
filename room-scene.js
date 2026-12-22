@@ -695,23 +695,49 @@
       +traced(farArm,'none','#c68b6b',3.8)+traced(torso,shirt,'#6d5154',1)
       +group(siblingFace(),head)+traced(hand,'none','#774e47',5.6)+traced(hand,'none',skin,3.9);
   }
+  // Use the same piece of kit coming out of the carton and in the crew's hands.
+  function setupKit(kind) {
+    if(kind==='screen') return rect(-11,-8,22,15,'#20263c',2)+rect(-9,-6,18,11,'#6286a0',1)
+      +traced('M-8 3l10-8h4L-4 3Z','#baf5e8','none')+rect(-12,6,24,3,'#98b6d2',1);
+    const strip=rect(-10,-4,20,8,'#302742',2)+rect(-9,-3,18,6,'#fff0bd',1)
+      +range(3,i=>rect(-7+i*4,-1.6,2.5,3.2,'#39314b',1))+rect(5,-2,3,4,'#e57340',1);
+    if(kind==='strip') return strip;
+    return ellipse(0,0,10,10,'#3d2c43')+ellipse(0,0,8.4,8.4,'#ff862e')
+      +ellipse(0,0,5,5,'#ffe591')+ellipse(0,0,2.5,2.5,'#503e55')
+      +stroke('M6 5q5 7 8 1','#462942',3)+rect(11,0,6,6,'#ff9439',1)
+      +(kind==='kit'?group(strip,'translate(-2 6)'):'');
+  }
+  function openCarton(kit) {
+    return block(-12,-10,0,24,20,17,['#693e3b','#df884c','#b75435'])
+      +traced('M-19 -17l17-9 -7-6 -18 9Z M-2 -26l21 9 6-7 -21-9Z','#ffdc97','#bb6838',1)
+      +traced('M-19 -17L2 -8l-6 6 -21-9Z M2 -8l17-9 7 6 -18 9Z','#ffc06c','#934433',1)
+      +'<g>'+setupKit(kit)+'</g>';
+  }
+  function flatCarton() {
+    return block(-13,-11,0,26,22,2,['#ffc374','#bd6d41','#974735'])
+      +tile(-3,-11,6,22,2.1,'#69dfcd')+ground(-13,0,13,0,2.2,1.3,'#8e4f37');
+  }
   // A two-handed load replaces the Sysadmin's toolbox and the Sibling's stool.
   function porter(role,pose) {
     const sibling=role==='sibling', [shirt,skin,hair,pants]=sibling?siblingColors:sysadminColors;
     const bend=pose==='lower', stride=pose.endsWith('2'), empty=pose.startsWith('empty');
+    const fit=pose.startsWith('fit'), kit=pose.match(/^(reel|screen|strip|kit)/);
     if(sibling && empty) return siblingStep(stride);
-    const legs=bend?'M-3 -12l-5 4 2 7M2 -12l6 3-1 8'
+    const legs=fit?'M-3 -15l-3 14M3 -15l3 14':bend?'M-3 -12l-5 4 2 7M2 -12l6 3-1 8'
       :stride?'M-4 -15l-6 14M3 -15l6 14':'M-3 -15l6 7-6 3M3 -15L0 -1';
-    const shoes=bend?'M-8 -1h6M6 -1h6':stride?'M-12 -1h6M8 -1h6':'M-2 -5h5M-2 -1h6';
+    const shoes=bend||fit?'M-8 -1h6M5 -1h6':stride?'M-12 -1h6M8 -1h6':'M-2 -5h5M-2 -1h6';
     const head=sibling?siblingFace():ellipse(0,0,7,8,skin)
       +traced('M-7 1q-3-10 7-11q9 0 8 8l-4-4-8 2-1 5Z',hair,'none')
       +rect(1,-3,7,5,'#23374c',1)+rect(3,-2,4,2,'#95d4dc')+line(-4,-2,2,-2,'#23374c',2);
-    const arms=empty?(stride?'M-5 -23l-6 9M6 -23l6 8':'M-5 -23l7 9M6 -23l-2 8')
+    const arms=fit?(stride?'M5 -24l8 -5 4 -4M-5 -23l6 6 10-9':'M5 -24l8 -3 4 3M-5 -23l7 7 10-6')
+      :empty?(stride?'M-5 -23l-6 9M6 -23l6 8':'M-5 -23l7 9M6 -23l-2 8')
+      :pose==='open'?'M6 -23l11 -5M-5 -23l2 6 12 -7'
       :'M6 -23l8 7 6 -2M-5 -23l2 9 9 1';
     const body=traced('M-7 -14v-12q6-6 14 0v12Z',shirt,'#54475b',1)
-      +group(head,'translate(1 -36)')+stroke(arms,skin,4.8);
+      +group(head,'translate(1 -36)')+stroke(arms,skin,4.8)
+      +(kit?group(setupKit(kit[1])+ellipse(-6,6,3,2.6,skin),'translate(12 -19)'):'');
     return ellipse(0,1,12,3,'#30274355')+stroke(legs,pants,5)+stroke(shoes,'#43384a',3.5)
-      +group(body,bend?'translate(4 5) rotate(10 0 -14)':'translate(0 0)');
+      +group(body,bend?'translate(4 5) rotate(10 0 -14)':fit && stride?'rotate(9 0 -14)':'translate(0 0)');
   }
   // Poses: idle is the original standing figure. walk1/walk2 are the two steps of a
   // stride with the role's kit in hand, work faces the equipment, type is the
@@ -1121,7 +1147,7 @@
       return floorPoint(a.u+offset[0],a.v+offset[1],a.height-y);
     }
     return {
-      poster:faceCenter(poster,20,27), desk:floorPoint(139,207,45),
+      poster:faceCenter(poster,20,27), desk:loc==='warehouse'?floorPoint(144,177,45):floorPoint(139,207,45),
       plant:floorPoint(301,265,20), rug:floorPoint(92,249,0),
       lamp:faceCenter(lightSlot,0,equipped.lamp==='fairy-lights'?10:24),
       window:faceCenter(win,w/2,h/2), shelf:floorPoint(shelf.u,shelf.v,shelf.height+10),
@@ -1302,6 +1328,8 @@
   }
 
   function deskProp(loc,decor) {
+    // Leave the front edge clear for the third keyboard and the power strip.
+    if(loc==='warehouse' && decor.desk) return decorLayer(loc,'desk',decor.desk,at(propArt[decor.desk](),144,177,37.5,.5));
     return decor.desk ? decorLayer(loc,'desk',decor.desk,at(propArt[decor.desk](),140,207,37.5,.54))
       : at(rect(-2,-4,4,4,'#cc9077',.7)+ellipse(0,-4,2.3,1,'#f4cda1')+traced('M2 -4q4 0 2 2','none','#c88973',1),141,179,37);
   }
@@ -1310,7 +1338,7 @@
       +tile(127,181,13,13,37.3,'#e0cfb2')+tile(129,183,9,1,37.4,'#a1948c')
       +benchLeaves.slice(0,leafCount).reverse().map(([u,v,w,d,top])=>bench(u,v,w,d,top-4)).join('');
   }
-  function studio(loc, decor, customers=false, flyerHeight=0, leafCount=0,league=-1,station=false,packing=false){
+  function studio(loc, decor, customers=false, flyerHeight=0, leafCount=0,league=-1,station=false,packing=false,warehousePro=false){
     const {draw, rug} = studios[loc];
     const fittings = roomFittings[loc];
     const night=league>=0;
@@ -1328,7 +1356,7 @@
     art+=decor.rug ? decorLayer(loc,'rug',decor.rug,floorTextile(decor.rug)) : night ? nightRug() : tile(47,145,136,112,.6,rug[0])+tile(50,148,130,2,.7,rug[1])+tile(50,251,130,2,.7,rug[1])
       +tile(50,149,2,102,.7,rug[1])+tile(178,149,2,102,.7,rug[1]);
     art+=ground(76,162,76,42,1.2,2.1,'#594f58')+ground(76,42,166,42,1.2,2.1,'#594f58')+ground(166,42,166,7,1.2,2.1,'#594f58');
-    if(!station) art+=foldingTables(leafCount)+deskProp(loc,decor);
+    if(!station) art+=(warehousePro?warehouseDesk():foldingTables(leafCount))+deskProp(loc,decor);
     if (flyerHeight) art += tournamentFlyer(flyerHeight);
     if(loc==='basement')art+=packing?movingBoxes():
       carton(11,224,0,24,22,18)+carton(13,224,18,17,17,13)
@@ -1389,12 +1417,30 @@
     return location==='basement' && playtest==='first-shift' && count>=milestone
       ? twoRows : roomSlots('laptop',location);
   }
-  function workstation(decor) {
-    const steel=['#92afc6','#353656','#232940'], edge=['#697e9d','#20253f','#394268'];
-    const drawer=u=>feetShadow(u,178,24,32)+block(u,178,0,24,32,32,steel)
+  const steel=['#92afc6','#353656','#232940'];
+  function drawer(u) {
+    return feetShadow(u,178,24,32)+block(u,178,0,24,32,32,steel)
       +face('front',u,210,31,range(2,i=>rect(2,2+13*i,20,11,'#657b9f',1)
         +rect(7,4+13*i,10,2.4,'#ffca72',1)))
       +face('side',u+24,210,31,range(4,i=>rect(6+i*5,5,2,20,'#505578',.8)));
+  }
+  // The earned workstation fits the three existing Warehouse service spots.
+  function warehouseDesk() {
+    return drawer(56)+drawer(122)+block(54,174,31,94,40,6,steel)
+      +tile(55,175,92,38,37.1,'#41476b')+face('front',54,214,37,rect(1,0,92,1.4,'#aacbe1'));
+  }
+  function warehousePower() {
+    // From the right edge of the desk, down the leg and along the floor.
+    const run='M-41 115q7-3 7 5v19q0 5 5 7l32 14';
+    const strip=face('front',54,214,36,rect(0,0,94,6,'#25293f',1)
+      +range(3,i=>rect(4+31*i,1,23,4,'#585d78',1)));
+    const on=face('front',54,214,36,range(3,i=>rect(4+31*i,1,23,4,'#5affdc',1)
+      +rect(4+31*i,1,5,4,'#ecffde',1)));
+    return '<g>'+stroke(run,'#392441',5)+stroke(run,'#ff962b',2.8)+'</g><g>'+strip
+      +rect(-44,111,7,9,'#17243d',1)+rect(-43,113,5,5,'#ffb651',1)+'</g><g>'+on+'</g>';
+  }
+  function workstation(decor) {
+    const edge=['#697e9d','#20253f','#394268'];
     const rail=(v,z)=>block(149,152,z-6,32,27,6,edge)+block(53,179,z-6,128,v-179,6,edge)
       +tile(54,180,126,v-182,z+.1,'#41476b')
       +face('front',53,v,z,rect(1,0,126,1.3,'#aacbe1')+rect(2,2,124,2.5,'#59f5dc',1))
@@ -1706,40 +1752,63 @@
     }
     return actor.travelled>=actor.length;
   }
-  // Reserve the same aisle through even a fully equipped Warehouse. The
-  // Sysadmin takes the outside path home, clearing the next carrier's way.
+  // Reserve the same aisle through even a fully equipped Warehouse. After
+  // opening a carton, approach the bench from opposite sides of the towers.
   const unloading=[279,201];
   const deliveryPath=[customerSpots.warehouse.door,[81,81],[159,159],[273,189],unloading];
-  const deliverySpeed=98, carryMs=pathLength(deliveryPath)*1000/deliverySpeed, lowerMs=500;
-  const returnPaths={
-    sysadmin:[unloading,[309,183],[309,129],[189,129],slots.sysadmin[0]],
+  const deliverySpeed=98, carryMs=pathLength(deliveryPath)*1000/deliverySpeed, lowerMs=500, unpackMs=820;
+  const toBench={
+    sysadmin:[unloading,[309,183],[309,129],[189,129],[189,153],[177,159],[159,171]],
     sibling:[unloading,[273,189],[243,189],[213,213],[213,267],[201,273],[189,273],slots.sibling[0]],
   };
-  function startDeliveries(movers,staff,now) {
-    const roles=['sysadmin','sibling'].filter(role=>staff[role]>0);
+  const toPost=toBench.sysadmin.slice(3).reverse().concat([slots.sysadmin[0]]);
+  function startDeliveries(movers,next,now) {
+    const roles=['sysadmin','sibling'].filter(role=>next.staff[role]>0);
     roles.forEach((role,i)=>{
       const [u,v]=deliveryPath[0];
+      const solo=roles.length===1;
+      // The heavy cable reel takes a little longer around the back aisle.
+      // This leaves room in front of the towers for the second mover.
+      const benchSpeed=!solo && role==='sysadmin'?65:deliverySpeed;
       movers.set(role,{role,u,v,facing:1,walked:0,travelled:0,path:deliveryPath,length:pathLength(deliveryPath),
-        start:now+i*1300,box:2-roles.length+i,phase:'waiting',lower:0});
+        start:now+i*(1300+unpackMs),box:2-roles.length+i,phase:'waiting',lower:0,setup:0,solo,
+        kit:solo?'kit':role==='sysadmin'?'reel':next.machines.laptop?'screen':'strip',
+        benchSpeed,benchMs:pathLength(toBench[role])*1000/benchSpeed,
+        setupMs:solo?2200:role==='sysadmin'?2250:1800});
     });
+  }
+  function walkDelivery(mover,path,ms,speed=deliverySpeed) {
+    if(mover.path!==path) {
+      Object.assign(mover,{path,length:pathLength(path),travelled:0,walked:0});
+    }
+    return advance(mover,Math.max(0,ms-mover.walked),speed);
   }
   // Both carriers use elapsed time from the same move. A slow frame cannot
   // close the gap between them, and returning from a long absence skips it.
   function stepDelivery(mover,now) {
     const elapsed=now-mover.start;
     if(elapsed<0) return false;
-    if(elapsed<carryMs+lowerMs) {
-      advance(mover,Math.max(0,elapsed-mover.walked),deliverySpeed);
+    const opened=elapsed-carryMs-lowerMs;
+    if(opened<unpackMs) {
+      walkDelivery(mover,deliveryPath,Math.min(elapsed,carryMs));
       mover.facing=1; // keep both hands on the load, even on the last turn
-      mover.phase=elapsed<carryMs?'carry':'lower';
-      mover.lower=Math.max(0,(elapsed-carryMs)/lowerMs);
+      mover.phase=elapsed<carryMs?'carry':opened<0?'lower':'unpack';
+      mover.lower=Math.min(1,Math.max(0,(elapsed-carryMs)/lowerMs));
+      mover.unpack=Math.max(0,opened/unpackMs);
       return false;
     }
-    if(mover.phase!=='return') {
-      const path=returnPaths[mover.role];
-      Object.assign(mover,{phase:'return',path,length:pathLength(path),travelled:0,walked:0});
+    const atBench=opened-unpackMs-mover.benchMs;
+    if(atBench<mover.setupMs) {
+      walkDelivery(mover,toBench[mover.role],Math.min(opened-unpackMs,mover.benchMs),mover.benchSpeed);
+      mover.phase=atBench<0?'equip':'setup';
+      mover.setup=Math.max(0,atBench/mover.setupMs);
+      if(atBench>=0) mover.facing=mover.role==='sysadmin'?-1:1;
+      return false;
     }
-    return advance(mover,Math.max(0,elapsed-carryMs-lowerMs-mover.walked),deliverySpeed);
+    // The Sibling is already at their post.
+    mover.phase='return';
+    mover.setup=1;
+    return mover.role==='sibling' || walkDelivery(mover,toPost,atBench-mover.setupMs);
   }
 
   // All three work surfaces share a clear front aisle. Step out around
@@ -1906,7 +1975,7 @@
       }
       if(moved) {
         movers.clear();
-        if(next.moveIn && location==='basement' && next.location==='warehouse') startDeliveries(movers,next.staff,now);
+        if(next.moveIn && location==='basement' && next.location==='warehouse') startDeliveries(movers,next,now);
         location=next.location; counts=all; grids.clear(); floorPlan='';
         reset(now); syncCustomers(next.customers,now); planRound();
         return;
@@ -2305,10 +2374,13 @@
         const actor=movers.get(person.role)||person;
         if(actor.phase) {
           const stride=1+Math.floor(actor.walked/150)%2;
-          const pose=actor.phase==='lower'?'lower':(actor.phase==='return'?'empty':'carry')+stride;
-          const lift=actor.phase==='lower'?0:Math.abs(Math.sin(actor.walked/150*Math.PI))*1.5;
+          const pose=actor.phase==='setup'?'fit'+(1+Math.floor(actor.setup*8)%2)
+            :actor.phase==='unpack'?(actor.unpack<.5?'lower':'open')
+            :actor.phase==='lower'?'lower':(actor.phase==='return'?'empty':actor.phase==='equip'?actor.kit:'carry')+stride;
+          const lift=['carry','equip','return'].includes(actor.phase)?Math.abs(Math.sin(actor.walked/150*Math.PI))*1.5:0;
           return {role:actor.role,key:actor.role,sprite:actor.role,u:actor.u,v:actor.v,facing:actor.facing,
-            pose,away:true,lift,bubble:null,delivery:actor.phase,box:actor.box,lower:actor.lower};
+            pose,away:true,lift,bubble:null,delivery:actor.phase,box:actor.box,lower:actor.lower,
+            kit:actor.kit,unpack:actor.unpack,setup:actor.setup,solo:actor.solo};
         }
         const moving=actor.state==='walk'||actor.state==='return';
         const pose=moving?(Math.floor(actor.walked/CREW.stepMs)%2?'walk2':'walk1'):actor.state==='work'?'work':'idle';
@@ -2385,6 +2457,7 @@
     parcel.addEventListener('animationcancel',landed);
     let moveInPending=false;
     const cargo=create('g',{'aria-hidden':'true','pointer-events':'none'});
+    const power=create('g',{'aria-hidden':'true','pointer-events':'none'});
     const dockDoor=create('g',{'aria-hidden':'true','pointer-events':'none'});
     const targets=create('g',{class:'doll-decor-targets'});
     const jobLayer=create('g',{class:'doll-jobs','aria-hidden':'true'});
@@ -2415,7 +2488,7 @@
       (kind==='led'?circuit:frame).append(node);
       return node;
     }
-    let signLight, customersOn=false, flyerHeight=0, leafCount=0, league=-1, upgraded=false, packing=false;
+    let signLight, customersOn=false, flyerHeight=0, leafCount=0, league=-1, upgraded=false, packing=false, warehousePro=false;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
     function paintPlan() {
@@ -2447,9 +2520,9 @@
       let cached=backgrounds.get(loc);
       // Retain one image per location, even after many previews. The image is
       // rasterized once, below the equipment and outside its live update loop.
-      const key=decorKey+(customersOn?'|door':'')+'|flyer:'+flyerHeight+'|leaves:'+leafCount+'|league:'+league+'|station:'+upgraded+'|packing:'+packing;
+      const key=decorKey+(customersOn?'|door':'')+'|flyer:'+flyerHeight+'|leaves:'+leafCount+'|league:'+league+'|station:'+upgraded+'|packing:'+packing+'|docks:'+warehousePro;
       if (!cached || cached.key!==key) {
-        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,flyerHeight,leafCount,league,upgraded,packing)+'</svg>';
+        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,flyerHeight,leafCount,league,upgraded,packing,warehousePro)+'</svg>';
         cached={key,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
         backgrounds.set(loc,cached);
       }
@@ -2882,30 +2955,58 @@
       const need=!fixes?'':count===1?', with something to fix':', '+fixes+' with something to fix';
       queueHit.setAttribute('aria-label',(count===1?'1 customer is':count+' customers are')+' waiting'+need+'. Open Customers.');
     }
-    // The same two cartons travel from hand to loading bay. The lower
-    // one is already there if only one person is making the delivery.
+    // No saved animation state. Missing movers have already finished their
+    // part, including on a reload, a skipped move, or a change to stills.
+    function paintSetup(poses) {
+      const progress=role=>poses.find(p=>p.delivery && (p.role===role || p.solo))?.setup ?? 1;
+      const wiring=progress('sysadmin'), desks=progress('sibling');
+      const stage=wiring===1 && desks===1?'online':wiring || desks?'installing':'waiting';
+      if(stage==='online' && power.dataset.warehouseSetup===stage) return;
+      power.dataset.warehouseSetup=stage;
+      const [cord,strip,lights]=power.children;
+      const connected=wiring>=.62;
+      cord.setAttribute('stroke-dasharray',round(Math.min(1,wiring*2)*85)+' 100');
+      strip.style.display=wiring>=.3?'':'none';
+      lights.style.display=connected?'':'none';
+      laptopScreens.forEach((screen,i)=>{
+        const socket=laptops.sprites[i];
+        const placed=Math.min(1,Math.max(0,(desks-.08-i*.21)*5));
+        socket.style.visibility=placed?'':'hidden';
+        if(placed===1) socket.firstElementChild.removeAttribute('transform');
+        else socket.firstElementChild.setAttribute('transform','translate(0 '+round(-12*(1-placed))+')');
+        const lit=connected && placed===1;
+        if((screen.dataset.laptopScreen==='lit')!==lit) {
+          screen.dataset.laptopScreen=lit?'lit':'dim';
+          screen.lastElementChild.setAttribute('opacity',lit?'1':'0');
+        }
+      });
+      if(laptops.badge) laptops.badge.style.visibility=desks>.7?'':'hidden';
+    }
     function paintCargo(poses) {
       const [u,v,w,d,height]=warehouseStack;
       if(!cargo.isConnected) {
-        for(const i of [0,1]) {
-          const box=create('g',{'data-warehouse-box':i});
-          box.innerHTML=packed(-w/2,-d/2,0,w,d,height/2,true)+ellipse(-9,0,3.4,2.8,'#e1ae89');
-          cargo.append(box);
-        }
+        for(const i of [0,1]) cargo.append(create('g',{'data-warehouse-box':i}));
         badges.before(cargo);
+        power.innerHTML=warehousePower();
+        things.before(power);
       }
+      paintSetup(poses);
       for(const i of [0,1]) {
-        const box=cargo.children[i], carrier=poses.find(p=>p.box===i && p.delivery!=='return');
-        if(!carrier && box.dataset.state==='stacked') continue;
-        const state=carrier?.delivery||'stacked';
+        const box=cargo.children[i], carrier=poses.find(p=>p.box===i && ['waiting','carry','lower','unpack'].includes(p.delivery));
+        if(!carrier && box.dataset.state==='unpacked') continue;
+        const state=carrier?.delivery||'unpacked';
         if(box.dataset.state!==state) {
           box.dataset.state=state;
           box.style.display=state==='waiting'?'none':'';
-          box.lastElementChild.style.display=state==='carry'?'':'none';
+          if(state==='carry'||state==='lower') {
+            box.innerHTML=packed(-w/2,-d/2,0,w,d,height/2,true)+(state==='carry'?ellipse(-9,0,3.4,2.8,'#e1ae89'):'');
+          } else if(state==='unpack') box.innerHTML=openCarton(carrier.kit);
+          else if(state==='unpacked') box.innerHTML=flatCarton();
         }
-        const [tx,ty]=floorPoint(u+w/2,v+d/2,i*height/2);
-        if(!carrier) {
+        const [tx,ty]=floorPoint(u+w/2,v+d/2,i*2);
+        if(!carrier || state==='unpack') {
           box.setAttribute('transform','translate('+tx+' '+ty+')');
+          if(carrier) box.lastElementChild.setAttribute('transform','translate(0 '+round(-16-18*carrier.unpack)+')');
           continue;
         }
         const [x,y]=floorPoint(carrier.u,carrier.v);
@@ -3351,11 +3452,15 @@
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
       const leaves=benchLeafCount(state.location,state.machines.laptop);
       const nextLeague=leagueLevel(playtest,state.location,state.customerHistory);
-      const laptopSlots=laptopLayout(state.location,state.machines.laptop,playtest,window.Economy.MILESTONES[0].count);
+      const milestone=window.Economy.MILESTONES[0].count;
+      const laptopSlots=laptopLayout(state.location,state.machines.laptop,playtest,milestone);
       const nextStation=laptopSlots===twoRows;
+      const warehouse=state.location==='warehouse';
+      const nextDocks=warehouse && playtest==='first-shift' && state.machines.laptop>=milestone;
+      const rebuildDesk=locationChanged || nextStation!==upgraded || nextDocks!==warehousePro;
       const nextPacking=basementFull(state.location,state.machines.rack);
       const nextHeight=showFlyer ? (nextStation ? shelfTop : 37) : 0;
-      let changed=locationChanged || nextHeight!==flyerHeight || leaves!==leafCount || league!==nextLeague || upgraded!==nextStation || packing!==nextPacking;
+      let changed=rebuildDesk || nextHeight!==flyerHeight || leaves!==leafCount || league!==nextLeague || packing!==nextPacking;
       if(nextPacking!==packing) {
         packing=nextPacking;
         if(packing) {
@@ -3366,6 +3471,7 @@
         } else parcel.remove();
       }
       upgraded=nextStation;
+      warehousePro=nextDocks;
       league=nextLeague;
       flyerHeight=nextHeight;
       leafCount=leaves;
@@ -3382,6 +3488,8 @@
           dockDoor.remove();
           cargo.remove();
           cargo.replaceChildren();
+          power.remove();
+          delete power.dataset.warehouseSetup;
         }
         // The basement cooler sits behind bank B. Other rooms keep the
         // original paint order. Workers use this same order for occlusion.
@@ -3429,7 +3537,7 @@
         const marks=id==='laptop'?laptopSlots:roomSlots(id,state.location);
         const wanted=Math.min(n,marks.length);
         const individualSlots = bankCount ? 0 : wanted;
-        if(g.count===n && g.banks.length===bankCount && g.sprites.length===individualSlots) continue;
+        if(g.count===n && g.banks.length===bankCount && g.sprites.length===individualSlots && !(id==='laptop' && rebuildDesk)) continue;
         changed=true;
         if(n){
           g.node.setAttribute('data-equipment',id);
@@ -3450,11 +3558,12 @@
         g.boxes=bankCount ? towerBankSites.slice(0,bankCount).map(site=>site.box)
           : marks.slice(0,wanted).map(([u,v,z])=>unitBox(id,u,v,z));
         const station=id==='laptop' && upgraded;
-        if(id==='laptop' && station!==!!upperShelf) {
+        const docked=station || (id==='laptop' && warehousePro);
+        if(id==='laptop' && rebuildDesk) {
           finishInstallation();
           installationPending=station && workstationOrdered && !locationChanged && drops>0;
           if(installationPending) drops--;
-          g.node.classList.toggle('doll-workstation',station);
+          g.node.classList.toggle('doll-workstation',docked);
           g.node.replaceChildren();
           g.sprites.length=laptopScreens.length=screenBars.length=0;
           screenBeat=-1;
@@ -3472,8 +3581,8 @@
           const socket=create('g',{transform:'translate('+x+' '+y+')'});
           const unit=create('g',{class:'doll-unit'});
           const footprint=footprints[id];
-          if(footprint)unit.innerHTML=feetShadow(0,0,...footprint)+(station?dock():'');
-          if(!station)unit.append(create('use',{href:'#doll-'+id}));
+          if(footprint)unit.innerHTML=feetShadow(0,0,...footprint)+(docked?dock():'');
+          if(!docked)unit.append(create('use',{href:'#doll-'+id}));
           const onShelf=id==='laptop' && z===shelfTop;
           if(station) {
             unit.style.setProperty('--slot',g.sprites.length);
@@ -3507,7 +3616,7 @@
           const text='×'+(n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'k':n);
           // A badge can outlast a change of furniture. Leave the front aisle clear.
           const [x,y]=floorPoint(...marks[0]);
-          const offsets={laptop:league>=0?[80,54]:[17,23],tower:league>=0 && bankCount?[-18,51]:[10,20],
+          const offsets={laptop:warehouse?[-61,23]:league>=0?[80,54]:[17,23],tower:league>=0 && bankCount?[-18,51]:[10,20],
             rack:state.location==='basement'?[-19,-75]:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
           const [dx,dy]=offsets[id];
           g.badge.setAttribute('transform','translate('+(x+dx)+' '+(y+dy)+')');
@@ -3517,8 +3626,8 @@
         }else if(g.badge){g.badge.remove();g.badge=null;}
         g.count=n;
       }
-      const screenCount=state.location==='basement'?laptops.sprites.length:0;
-      const litScreens=litLaptops>=basementLaptops.length?screenCount:Math.min(screenCount,litLaptops);
+      const screenCount=warehouse || state.location==='basement'?laptops.sprites.length:0;
+      const litScreens=warehouse || litLaptops>=basementLaptops.length?screenCount:Math.min(screenCount,litLaptops);
       const throttled = screenCount > 0 && room.dataset.heat === 'hot';
       if(upgraded && (!laptops.node.dataset.pace || laptopsThrottled!==throttled)) {
         laptops.node.dataset.pace=throttled?'throttled':'earning';
@@ -3534,12 +3643,14 @@
       for(let slot=0;slot<screenCount;slot++) {
         let screen=laptopScreens[slot];
         if (!screen) {
-          screen=laptopScreen(slot+1,upgraded,league>=0);
-          if(league>=0) screenBars.push(screen.querySelector('.doll-screen-work'));
+          screen=laptopScreen(slot+1,upgraded || warehousePro,league>=0 || warehouse);
+          if(league>=0 || warehouse) screenBars.push(screen.querySelector('.doll-screen-work'));
           laptops.sprites[slot].firstElementChild.append(screen);
           laptopScreens.push(screen);
         }
         const mode=slot<litScreens?'lit':'dim';
+        // During move-in the crew turns on each installed screen in sequence.
+        if(warehouse && screen.hasAttribute('data-laptop-screen')) continue;
         if (screen.getAttribute('data-laptop-screen')!==mode) {
           screen.setAttribute('data-laptop-screen',mode);
           screen.querySelector('.doll-laptop-glow').setAttribute('opacity',slot<litScreens?'1':'0');
@@ -3584,7 +3695,7 @@
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
         if(flyerHeight) contents.push('Tournament Night flyer from the Gaming café');
-        if(state.location==='warehouse') contents.push('two taped moving boxes at the loading bay');
+        if(warehouse) contents.push('moving boxes unpacked at the loading bay, '+(warehousePro?'docked workstations':'workbench')+' wired for power');
         if(packing) contents.push('moving boxes and expansion plans for the next space, '+planPercent+'% of the move goal earned this run'+(moveReady?', ready to move out':''));
         if(league>0) contents.push(league===3?'League sign with a championship star':league===2?'League sign with a glowing trophy':'League sign with an unlit trophy');
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
