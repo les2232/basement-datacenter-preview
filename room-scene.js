@@ -475,15 +475,28 @@
     return screen+block(0,4,0,26,15,1.5,['#9da69e','#68787c','#53636d'])
       +tile(2,5,22,6,1.7,'#55626d')+tile(10,14,6,3,1.7,'#bdc0ae');
   }
-  function laptopScreen(slot) {
+  // A dock and an external display replace the open lid at each service spot.
+  function dock() {
+    const frame=['#a5c9d8','#25253f','#434363'];
+    return block(7,3,0,12,6,1.7,frame)+block(11,3,1,4,3,8,frame)
+      +block(-1,1,5,28,3,20,frame)
+      +block(1,10,0,24,9,1.8,frame)+tile(2,11,22,5,2,'#75869c')
+      +tile(4,13,18,1,2.1,'#ccd7dc')+tile(18,17,5,1.4,2.1,'#64ffdc');
+  }
+  function laptopScreen(slot,station,active) {
     // Each display sits on the angled glass of its shared laptop sprite.
     const screen = create('g', {'data-laptop-slot':slot, 'aria-hidden':'true', 'pointer-events':'none'});
-    const darkGlass = rect(1.3,1.1,19,11,'#25343c',.6);
-    const workingGlass = rect(1.3,1.1,19,11,'url(#doll-laptop-phosphor)',.6)
-      + traced('M4.2 4.3l2.8 2-2.8 1.9m5.5.1h3.1','none','#29625c',1.5);
-    screen.innerHTML = face('front',2,4.1,17,darkGlass)
-      + '<g class="doll-laptop-glow">' + ellipse(5,-4,24,17,'url(#doll-laptop-halo)')
-      + tile(2,5,22,6,1.7,'#baffdb45') + face('front',2,4.1,17,workingGlass) + '</g>';
+    const glass=fill=>rect(1.3,1.1,19,11,fill,.6);
+    const panel=art=>station ? face('front',-1,4.1,25,group(art,'scale(1.29 1.42)')) : face('front',2,4.1,17,art);
+    const activity=active
+      ? traced('M4 3.7l2.5 1.9L4 7.5','none','#214450',1.6)
+        +rect(8,4,10,2.8,'#29445740',.6)
+        +'<g class="doll-screen-work">'+rect(8,4,10,2.8,'#264553',.6)+'</g>'
+        +rect(4,9,10,1.3,'#34646d',.4)
+      : traced('M4.2 4.3l2.8 2-2.8 1.9m5.5.1h3.1','none','#29625c',1.5);
+    screen.innerHTML = panel(glass('#25343c'))
+      + '<g class="doll-laptop-glow">' + ellipse(5,station?-10:-4,24,17,'url(#doll-laptop-halo)')
+      + tile(2,5,22,6,1.7,'#baffdb45') + panel(glass('url(#doll-laptop-phosphor)')+activity) + '</g>';
     return screen;
   }
   function tower() {
@@ -584,11 +597,35 @@
       +face('front',6,22.2,30,rect(0,0,14,21,'#6ab1bc',2)+rect(2,8,10,11,'#80ddc6',2)+line(3,3,3,16,'#b9ecda',1.3))
       +face('side',26,28,8,traced('M0 2q4 -17 14 -19q7 -2 7 12v5','none','#4f9eaa',3));
   }
+  const siblingColors=['#cf8c69','#e1ae89','#614b49','#b5cd91'];
+  // Keep the stool and feet planted. The shift in weight and the near hand
+  // reaching over the desk have to read at phone scale.
+  function siblingAtDesk(working,tapping=false){
+    const [shirt,skin,hair,pants]=siblingColors;
+    const stool=ellipse(-1,1,16,4,'#392d3c45')
+      +traced('M-11 -11l-2 12M-5 -11l0 8M0 -11l1 13','none','#674f56',2.6)
+      +ellipse(-6,-10,9,3,'#785455')+ellipse(-6,-12,9,3,'#c78e66');
+    const legs=working?'M-1 -17l-3 16M5 -17l3 15':'M-5 -14l8 2 -2 11M-1 -15l9 1 2 12';
+    const shoes=working?'M-5 0h5M7 -1h5':'M0 0h5M9 -1h5';
+    const torso=working?'M-5 -17l3 -10q4 -7 13 -2l-2 14q-7 2-14-2z':'M-12 -13l1 -11q5 -5 13 1l1 11q-6 2-15-1z';
+    const farArm=working?'M9 -28l5 1 2 -10 3 -1':'M0 -21l6 4 4 -2';
+    const hand=working ? (tapping?'M3 -27l10 2 8 -11h3':'M3 -27l8 4 6 -17h3')
+      : (tapping?'M-5 -21l8 1 8 -13h3':'M-6 -21l3 7 10 -1');
+    const face=ellipse(0,0,6.7,7.3,skin)
+      +traced('M-6 4q-5-13 6-13q8 0 8 9l-4-4-6 1-1 6z',hair,'none')
+      +traced('M-3 -7q5 -2 9 2','none','#a07a69',1.5)
+      +ellipse(4,0,1.2,1.2,'#483d46')+ellipse(3,3,1.8,.9,'#cf806c');
+    const head=working ? (tapping?'translate(7 -36)':'translate(4 -38)')
+      : (tapping?'translate(0 -30)':'translate(-5 -31)');
+    return stool+traced(legs,'none',pants,4.5)+traced(shoes,'none','#534757',3)
+      +traced(farArm,'none','#c68b6b',3.8)+traced(torso,shirt,'#6d5154',1)
+      +group(face,head)+traced(hand,'none','#774e47',5.6)+traced(hand,'none',skin,3.9);
+  }
   // Poses: idle is the original standing figure. walk1/walk2 are the two steps of a
   // stride with the role's kit in hand, work faces the equipment, type is the
   // Little Sibling's second keystroke frame.
   function worker(role,pose='idle'){
-    const colors={sibling:['#cf8c69','#e1ae89','#614b49','#b5cd91'],sysadmin:['#a6bfba','#ad7c62','#4b4245','#506e77'],manager:['#a993b4','#d8a182','#785753','#555569']}[role];
+    const colors={sibling:siblingColors,sysadmin:['#a6bfba','#ad7c62','#4b4245','#506e77'],manager:['#a993b4','#d8a182','#785753','#555569']}[role];
     const legs=pose==='walk2'?'M-5 -13l-4 11 -3 1M4 -13l3 11 4 1':'M-5 -13l-1 11 -3 1M4 -13l0 12 4 0';
     const carrying=pose==='walk1'||pose==='walk2';
     let s=ellipse(1,1,10,3.3,'#392d3c30')
@@ -1167,11 +1204,21 @@
       +traced('M0 -11l-2 4M5 -10l-2 4','none','#ae4e32',2.2)
       +traced('M-15 -6l-1-9 5 4 6-1 5-3-1 9Q-1 3-9 2Q-18 2-15-6Z','#ffa657',outline,1.5)
       +ellipse(-8,-2,5,3,'#ffe2bc')+traced('M-13-5q1 2 3 0M-6-5q1 2 3 0','none','#492332',1.3)
-      +traced('M13-3Q21 2 16 9t4 8','none',outline,6)+traced('M13-3Q21 2 16 9t4 8','none',fur,4),
+      +'<g class="doll-cat-tail">'+traced('M13-3Q21 2 16 9t4 8','none',outline,6)
+      +traced('M13-3Q21 2 16 9t4 8','none',fur,4)+'</g>',
       20,193,48,1.14);
   }
 
-  function studio(loc, decor, customers=false, flyerHeight=0, leafCount=0,league=-1){
+  function deskProp(loc,decor) {
+    return decor.desk ? decorLayer(loc,'desk',decor.desk,at(propArt[decor.desk](),140,207,37.5,.54))
+      : at(rect(-2,-4,4,4,'#cc9077',.7)+ellipse(0,-4,2.3,1,'#f4cda1')+traced('M2 -4q4 0 2 2','none','#c88973',1),141,179,37);
+  }
+  function foldingTables(leafCount) {
+    return bench(54,174,94,40,33)+carton(64,182,0,19,14,15)
+      +tile(127,181,13,13,37.3,'#e0cfb2')+tile(129,183,9,1,37.4,'#a1948c')
+      +benchLeaves.slice(0,leafCount).reverse().map(([u,v,w,d,top])=>bench(u,v,w,d,top-4)).join('');
+  }
+  function studio(loc, decor, customers=false, flyerHeight=0, leafCount=0,league=-1,station=false){
     const {draw, rug} = studios[loc];
     const fittings = roomFittings[loc];
     const night=league>=0;
@@ -1187,25 +1234,23 @@
     // Cable trays, a low-pile rug and a workbench give a fresh room a place to begin.
     art+=decor.rug ? decorLayer(loc,'rug',decor.rug,floorTextile(decor.rug)) : night ? nightRug() : tile(47,145,136,112,.6,rug[0])+tile(50,148,130,2,.7,rug[1])+tile(50,251,130,2,.7,rug[1])
       +tile(50,149,2,102,.7,rug[1])+tile(178,149,2,102,.7,rug[1]);
-    art+=ground(76,162,76,42,1.2,2.1,'#594f58')+ground(76,42,166,42,1.2,2.1,'#594f58')+ground(166,42,166,7,1.2,2.1,'#594f58')
-      +bench(54,174,94,40,33)+carton(64,182,0,19,14,15)
-      +tile(127,181,13,13,37.3,'#e0cfb2')+tile(129,183,9,1,37.4,'#a1948c')
-      +(decor.desk ? decorLayer(loc,'desk',decor.desk,at(propArt[decor.desk](),140,207,37.5,.54)) : at(rect(-2,-4,4,4,'#cc9077',.7)+ellipse(0,-4,2.3,1,'#f4cda1')+traced('M2 -4q4 0 2 2','none','#c88973',1),141,179,37));
-    for (const [u,v,w,d,top] of benchLeaves.slice(0,leafCount).reverse()) {
-      art+=bench(u,v,w,d,top-4);
-    }
+    art+=ground(76,162,76,42,1.2,2.1,'#594f58')+ground(76,42,166,42,1.2,2.1,'#594f58')+ground(166,42,166,7,1.2,2.1,'#594f58');
+    if(!station) art+=foldingTables(leafCount)+deskProp(loc,decor);
     if (flyerHeight) art += tournamentFlyer(flyerHeight);
     if(loc==='basement')art+=carton(275,210,0,29,30,21)+carton(277,213,21,20,21,15)+carton(296,243,0,16,17,12);
     else if(loc==='warehouse')art+=carton(277,219,0,29,25,20)+carton(276,244,0,20,17,19);
     else if(loc==='office' && !decor.plant)art+=plant(295,234,1.3);
     else if(loc==='mall')art+=carton(294,239,0,18,19,12);
-    if(night) art+=sleepingCat();
     if (decor.plant) art+=decorLayer(loc,'plant',decor.plant,at(ellipse(1,1,13,4,'#352a3d35')+propArt[decor.plant](),301,265,0,1.04));
     return art;
   }
   const spriteArt={laptop,tower,rack,gpu,cluster,mainframe,exascale,fan,ac,liquid,
     sibling:()=>worker('sibling'),sysadmin:()=>worker('sysadmin'),manager:()=>worker('manager'),
     'sibling-type':()=>worker('sibling','type'),
+    ...(globalThis.GameChannel?.playtest==='first-shift'?{
+      'sibling-seat':()=>siblingAtDesk(false),'sibling-seat-type':()=>siblingAtDesk(false,true),
+      'sibling-reach':()=>siblingAtDesk(true),'sibling-reach-type':()=>siblingAtDesk(true,true),
+    }:{}),
     'sysadmin-walk1':()=>worker('sysadmin','walk1'),'sysadmin-walk2':()=>worker('sysadmin','walk2'),'sysadmin-work':()=>worker('sysadmin','work'),
     'manager-walk1':()=>worker('manager','walk1'),'manager-walk2':()=>worker('manager','walk2'),'manager-work':()=>worker('manager','work')};
   // Coordinates are permanent parking spots. New purchases never shuffle another stack.
@@ -1227,14 +1272,28 @@
     return location==='basement' && playtest==='first-shift' && count>=milestone
       ? twoRows : roomSlots('laptop',location);
   }
-  function laptopShelf() {
-    const uprights=[[54,202],[146,180],[177,180],[177,153]];
-    return uprights.map(([u,v])=>block(u,v,37,3,3,shelfTop-37,metal)).join('')
-      +block(150,152,shelfTop-4,30,28,4,wood)+block(54,180,shelfTop-4,126,25,4,wood)
-      +face('front',54,205,shelfTop,rect(1,0,124,3,'#415568')+
-        range(4,i=>rect(5+i*30,.4,5,1.7,'#a9f1c6',.7)))
-      +face('side',180,180,shelfTop,rect(1,0,26,3,'#415568')+rect(6,.4,5,1.7,'#a9f1c6',.7))
-      +face('side',180,183,shelfTop,traced('M5 4c-7 11 6 22-3 34','none','#384355',1.8));
+  function workstation(decor) {
+    const steel=['#92afc6','#353656','#232940'], edge=['#697e9d','#20253f','#394268'];
+    const drawer=u=>feetShadow(u,178,24,32)+block(u,178,0,24,32,32,steel)
+      +face('front',u,210,31,range(2,i=>rect(2,2+13*i,20,11,'#657b9f',1)
+        +rect(7,4+13*i,10,2.4,'#ffca72',1)))
+      +face('side',u+24,210,31,range(4,i=>rect(6+i*5,5,2,20,'#505578',.8)));
+    const rail=(v,z)=>block(149,152,z-6,32,27,6,edge)+block(53,179,z-6,128,v-179,6,edge)
+      +tile(54,180,126,v-182,z+.1,'#41476b')
+      +face('front',53,v,z,rect(1,0,126,1.3,'#aacbe1')+rect(2,2,124,2.5,'#59f5dc',1))
+      +face('side',181,v,z,rect(1,2,v-154,2.5,'#63afde',1));
+    const base=block(155,155,0,18,27,32,steel)+drawer(56)+drawer(153)
+      +face('front',80,186,28,traced('M0 0q34 37 73 1','none','#26243e',4)
+        +traced('M0 0q34 27 73 1','none','#ef9753',2))
+      +rail(214,37)+'<g class="doll-station-prop">'+deskProp('basement',decor)+'</g>';
+    const riser=[[54,202],[146,180],[177,180],[177,153]].map(([u,v])=>block(u,v,37,4,4,33,steel)).join('')
+      +face('side',181,183,71,traced('M3 0c-8 10 7 23 0 33','none','#25243e',4)
+        +traced('M4 0c-8 10 7 23 0 33','none','#ffbd5b',1.6))+rail(205,shelfTop);
+    const light=face('front',53,214,35,line(2,1,126,1,'#fffcc3',3));
+    const activity=face('front',53,214,35,'<g class="doll-desk-light">'
+      +rect(0,-1,18,4,'#d1ffed',2)+rect(8,-1,10,4,'#fffce4',2)+'</g>');
+    return '<g class="doll-station-base">'+base+'</g><g class="doll-station-rail">'+riser+'</g>'
+      +'<g class="doll-station-power" opacity="0">'+light+'</g>'+activity;
   }
   // Indicator lights and the fan rotor, relative to a model's first slot: [u, v, height].
   const indicatorPositions={rack:[22,28,57],cluster:[7,31,58],mainframe:[15,31,12],exascale:[37,17,49],tower:[12,25,15],laptop:[6,4,12],gpu:[8,24,7],fan:[11,11.2,14]};
@@ -1911,7 +1970,7 @@
       (kind==='led'?circuit:frame).append(node);
       return node;
     }
-    let signLight, customersOn=false, flyerHeight=0, leafCount=0, league=-1;
+    let signLight, customersOn=false, flyerHeight=0, leafCount=0, league=-1, upgraded=false;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
     const markers = new Map();
@@ -1920,13 +1979,14 @@
       let cached=backgrounds.get(loc);
       // Retain one image per location, even after many previews. The image is
       // rasterized once, below the equipment and outside its live update loop.
-      const key=decorKey+(customersOn?'|door':'')+'|flyer:'+flyerHeight+'|leaves:'+leafCount+'|league:'+league;
+      const key=decorKey+(customersOn?'|door':'')+'|flyer:'+flyerHeight+'|leaves:'+leafCount+'|league:'+league+'|station:'+upgraded;
       if (!cached || cached.key!==key) {
-        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,flyerHeight,leafCount,league)+'</svg>';
+        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,flyerHeight,leafCount,league,upgraded)+'</svg>';
         cached={key,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
         backgrounds.set(loc,cached);
       }
       scenery.src=cached.src;
+      if(upgraded && upperShelf) upperShelf.querySelector('.doll-station-prop').innerHTML=deskProp(loc,equipped);
     }
     function updateTargets(loc) {
       targets.style.display=editing?'':'none';
@@ -1994,7 +2054,10 @@
     const towers = groups.get('tower');
     const laptops = groups.get('laptop');
     const playtest=window.GameChannel?.playtest;
+    const cat=create('g',{'aria-hidden':'true'});
+    let catTail=null, tailAngle=0, deskLight=null;
     let upperShelf=null;
+    let siblingDuty=false;
     const laptopScreens = [];
     const phosphor = svg.querySelector('#doll-laptop-phosphor');
     let laptopsThrottled = false;
@@ -2019,7 +2082,33 @@
     towers.node.addEventListener('animationcancel', finishBankPower);
     document.addEventListener('game-panel', showBankPower);
 
+    // The desks persist with the inventory. Only a purchase can start the installation.
+    let installationPending=false;
+    function finishInstallation(event) {
+      if(event && event.animationName!=='station-install') return;
+      laptops.node.classList.remove('is-installing');
+      upperShelf?.querySelector('.doll-foldaway')?.remove();
+    }
+    function showInstallation() {
+      if(!installationPending) return;
+      if(!upperShelf || crewStill()) {
+        installationPending=false;
+        return;
+      }
+      if(!sheetScrim.hidden || document.hidden || crewPaused() || document.querySelector('dialog[open]')) return;
+      installationPending=false;
+      const old=create('g',{class:'doll-foldaway',opacity:0});
+      old.innerHTML=foldingTables(leafCount);
+      upperShelf.prepend(old);
+      laptops.node.classList.add('is-installing');
+    }
+    laptops.node.addEventListener('animationend',finishInstallation);
+    laptops.node.addEventListener('animationcancel',finishInstallation);
+    document.addEventListener('game-panel',showInstallation);
+
     const mistLevels = [.25, .5, .8, .55];
+    const screenBars=[];
+    let screenBeat=-1;
     let nextAccentAt = 0, fanPhase = -1, lightsOn = true, mistLevel = -1, signOn = true, jobLights = null, lightsTinted = false;
 
     function updateAccents() {
@@ -2037,6 +2126,29 @@
           fanPhase = step;
         }
       } else fanPhase = -1;
+
+      // One sleepy twitch between long rests. No separate animation clock.
+      if(catTail) {
+        const phase=now%7800;
+        const angle=still || editing || document.hidden || phase>1250 ? 0 : Math.round(26*Math.sin(phase*Math.PI/625));
+        if(angle!==tailAngle) {
+          catTail.setAttribute('transform','rotate('+angle+' 13 -3)');
+          tailAngle=angle;
+        }
+      }
+
+      // Stagger terminal output across the row on the same clock as the fan.
+      if(screenBars.length) {
+        const beat=still || editing || document.hidden ? -1 : Math.floor(now/(laptopsThrottled?520:160))%6;
+        if(screenBeat!==beat) {
+          screenBeat=beat;
+          if(deskLight) deskLight.setAttribute('transform','translate('+(2+Math.max(0,beat)*21)+' 0)');
+          screenBars.forEach((bar,i)=>{
+            const step=beat<0?4:(beat+6-i%6)%6;
+            bar.setAttribute('transform','translate(8 0) scale('+((step+1)/6)+' 1) translate(-8 0)');
+          });
+        }
+      }
 
       const blinkPeriod = fanPeriod + 1000;
       const lit = still || now % blinkPeriod < blinkPeriod * .8;
@@ -2059,10 +2171,19 @@
           signOn = neonLit;
         }
       }
-      // Little Sibling types while their jobs run, a keystroke per job up to a readable pace.
+      // Little Sibling keeps earning between customers, sitting back for
+      // occasional taps, then standing to type in bursts during a booking.
       const sibling = groups.get('sibling').sprites[0]?.querySelector('use');
       if (sibling) {
-        const href = !still && siblingHalfMs && Math.floor(now / siblingHalfMs) % 2 ? '#doll-sibling-type' : '#doll-sibling';
+        let href;
+        if (playtest==='first-shift' && lastLocation==='basement') {
+          const moving=!still && !editing && !document.hidden && siblingHalfMs;
+          const beat=Math.floor(now/225)%7; // Three quick taps, then a short pause.
+          const tap=moving && (siblingDuty ? beat%2===1 : now%2200<360);
+          href=(siblingDuty?'#doll-sibling-reach':'#doll-sibling-seat')+(tap?'-type':'');
+        } else {
+          href=!still && siblingHalfMs && Math.floor(now / siblingHalfMs) % 2 ? '#doll-sibling-type' : '#doll-sibling';
+        }
         if (sibling.getAttribute('href') !== href) sibling.setAttribute('href', href);
       }
       if (!still && room.dataset.heat === 'hot') {
@@ -2597,14 +2718,16 @@
     // customers: the read-only view of walk-in customers from the game, or null when they are
     // off: {waiting:[{id,type,ready,label}], jobs:[{id,type,phase,progress,prepProgress,prepLeft,
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
-    function render(state,stage,drops,customers=null,litLaptops=basementLaptops.length) {
+    function render(state,stage,drops,customers=null,litLaptops=basementLaptops.length,workstationOrdered=false) {
       const locationChanged=lastLocation!==state.location;
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
       const leaves=benchLeafCount(state.location,state.machines.laptop);
       const nextLeague=leagueLevel(playtest,state.location,state.customerHistory);
       const laptopSlots=laptopLayout(state.location,state.machines.laptop,playtest,window.Economy.MILESTONES[0].count);
-      const nextHeight=showFlyer ? (laptopSlots===twoRows ? shelfTop : 37) : 0;
-      let changed=locationChanged || nextHeight!==flyerHeight || leaves!==leafCount || league!==nextLeague;
+      const nextStation=laptopSlots===twoRows;
+      const nextHeight=showFlyer ? (nextStation ? shelfTop : 37) : 0;
+      let changed=locationChanged || nextHeight!==flyerHeight || leaves!==leafCount || league!==nextLeague || upgraded!==nextStation;
+      upgraded=nextStation;
       league=nextLeague;
       flyerHeight=nextHeight;
       leafCount=leaves;
@@ -2616,6 +2739,15 @@
       }
       if(changed || doorChanged) background(state.location);
       if(locationChanged){
+        if(league>=0) {
+          cat.innerHTML=sleepingCat();
+          svg.insertBefore(cat,things);
+          catTail=cat.querySelector('.doll-cat-tail');
+          tailAngle=0;
+        } else if(catTail) {
+          cat.remove();
+          catTail=null;
+        }
         recentOrders.clear();
         updateTargets(state.location);
         if(state.location==='mall'){
@@ -2666,36 +2798,34 @@
         while(g.sprites.length>individualSlots)g.sprites.pop().remove();
         g.boxes=bankCount ? towerBankSites.slice(0,bankCount).map(site=>site.box)
           : marks.slice(0,wanted).map(([u,v,z])=>unitBox(id,u,v,z));
-        if(id==='laptop') {
-          if(marks===twoRows && !upperShelf) {
+        const station=id==='laptop' && upgraded;
+        if(id==='laptop' && station!==!!upperShelf) {
+          finishInstallation();
+          installationPending=station && workstationOrdered && !locationChanged && drops>0;
+          if(installationPending) drops--;
+          g.node.classList.toggle('doll-workstation',station);
+          g.node.replaceChildren();
+          g.sprites.length=laptopScreens.length=screenBars.length=0;
+          screenBeat=-1;
+          upperShelf=null;
+          deskLight=null;
+          if(station) {
             upperShelf=create('g',{class:'doll-laptop-shelf'});
-            upperShelf.innerHTML=laptopShelf();
-            g.node.prepend(upperShelf);
-            if(drops>0 && !locationChanged) {
-              upperShelf.classList.add('is-installing');
-              const finish=event=>{
-                if(event.animationName==='shelf-start' && event.target.parentNode.dataset.laptopSlot===String(twoRows.length)) {
-                  event.currentTarget.classList.remove('is-installing');
-                }
-              };
-              upperShelf.addEventListener('animationend',finish);
-              upperShelf.addEventListener('animationcancel',finish);
-              drops--;
-            }
-          } else if(marks!==twoRows && upperShelf) {
-            upperShelf.remove(); upperShelf=null;
-          }
+            upperShelf.innerHTML=workstation(equipped);
+            deskLight=upperShelf.querySelector('.doll-desk-light');
+            g.node.append(upperShelf);
+          } else delete g.node.dataset.pace;
         }
         while(g.sprites.length<individualSlots){
           const [u,v,z=0]=marks[g.sprites.length], [x,y]=floorPoint(u,v,z);
           const socket=create('g',{transform:'translate('+x+' '+y+')'});
           const unit=create('g',{class:'doll-unit'});
           const footprint=footprints[id];
-          if(footprint)unit.innerHTML=feetShadow(0,0,...footprint);
-          unit.append(create('use',{href:'#doll-'+id}));
+          if(footprint)unit.innerHTML=feetShadow(0,0,...footprint)+(station?dock():'');
+          if(!station)unit.append(create('use',{href:'#doll-'+id}));
           const onShelf=id==='laptop' && z===shelfTop;
-          if(onShelf) {
-            unit.style.setProperty('--slot',g.sprites.length-basementLaptops.length);
+          if(station) {
+            unit.style.setProperty('--slot',g.sprites.length);
           }else if(drops>0){
             unit.classList.add('doll-arriving');
             unit.addEventListener('animationend',()=>unit.classList.remove('doll-arriving'),{once:true});
@@ -2715,7 +2845,7 @@
           if(!g.badge){
             const [u,v,z=0]=marks[0], [x,y]=floorPoint(u,v,z);
             const offsets={laptop:[17,23],tower:[10,20],rack:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
-            const [dx,dy]=offsets[id];
+            const [dx,dy]=id==='laptop' && league>=0?[80,54]:offsets[id];
             g.badge=create('g',{class:'doll-count',transform:'translate('+(x+dx)+' '+(y+dy)+')'});
             g.badge.append(create('rect',{x:-2,y:0,width:28,height:14,rx:6}),create('text',{x:12,y:10.7,'text-anchor':'middle'}));
             badges.append(g.badge);
@@ -2730,6 +2860,9 @@
       const screenCount=state.location==='basement'?laptops.sprites.length:0;
       const litScreens=litLaptops>=basementLaptops.length?screenCount:Math.min(screenCount,litLaptops);
       const throttled = screenCount > 0 && room.dataset.heat === 'hot';
+      if(upgraded && (!laptops.node.dataset.pace || laptopsThrottled!==throttled)) {
+        laptops.node.dataset.pace=throttled?'throttled':'earning';
+      }
       if (laptopsThrottled !== throttled) {
         laptopsThrottled = throttled;
         phosphor.firstElementChild.setAttribute('stop-color', throttled ? '#edc38b' : '#edffe3');
@@ -2737,10 +2870,12 @@
         changed = true;
       }
       while(laptopScreens.length>screenCount) laptopScreens.pop().remove();
+      if(screenBars.length>screenCount) screenBars.length=screenCount;
       for(let slot=0;slot<screenCount;slot++) {
         let screen=laptopScreens[slot];
         if (!screen) {
-          screen=laptopScreen(slot+1);
+          screen=laptopScreen(slot+1,upgraded,league>=0);
+          if(league>=0) screenBars.push(screen.querySelector('.doll-screen-work'));
           laptops.sprites[slot].firstElementChild.append(screen);
           laptopScreens.push(screen);
         }
@@ -2751,6 +2886,7 @@
           changed=true;
         }
       }
+      siblingDuty=!!customers?.jobs.some(job=>job.crew==='sibling' && (job.phase==='running'||(job.phase==='prep'&& job.queuedBehind==null)));
       const siblingRate=window.Economy.lookup('staff','sibling')?.jobsPerSecond[state.staff.sibling-1]||0;
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
       const now=performance.now();
@@ -2762,12 +2898,13 @@
       runCrew();
       updateAccents();
       showBankPower();
+      showInstallation();
       if(changed){
         const labels={laptop:'Old Laptop',tower:'Desktop Tower',rack:'Rack Server',gpu:'GPU Rig',cluster:'AI Training Cluster',mainframe:'Quantum Mainframe',exascale:'Exascale Array',ac:'Window AC',fan:'Box Fan',liquid:'Liquid Loop',sibling:'Little Sibling',sysadmin:'Sysadmin',manager:'Purchasing Manager'};
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
           const count=groups.get(id).count;
           if(id==='laptop' && litScreens) {
-            const description=upperShelf && litScreens===twoRows.length?'ten screens lit in two rows'
+            const description=upperShelf && litScreens===twoRows.length?'ten screens lit in two rows at workstations'
               :['first screen lit','first two screens lit','first three screens lit','first four screens lit','first five screens lit'][litScreens-1];
             return labels[id]+' ×'+count+', '+description+(laptopsThrottled?', slowed by heat':'');
           }

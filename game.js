@@ -672,10 +672,20 @@
     return true;
   }
 
+  let workstationOrdered = false;
+  let workstationReceiptTimer;
   function revealLaptopPurchase(id, bought) {
     if (id !== 'laptop') return;
     const previousCount = state.machines.laptop - bought;
-    if (!startLaptopScreens(previousCount) || state.runs !== 0 || state.fireRunBurned ||
+    const starting = startLaptopScreens(previousCount);
+    const milestone = E.MILESTONES[0].count;
+    if (channel.playtest === 'first-shift' && state.location === 'basement' &&
+        previousCount < milestone && state.machines.laptop >= milestone) {
+      workstationOrdered = true;
+      revealRoomFromShop();
+      return;
+    }
+    if (!starting || state.runs !== 0 || state.fireRunBurned ||
         (previousCount === 0 && state.flags.firstLaptop)) return;
     revealRoomFromShop();
   }
@@ -1321,7 +1331,14 @@
     const animate = (animateStartingRoom || !!roomKey) && !feel.reduced();
     const firstPending = laptopStartingFlags.findIndex(flag => state.flags[flag]);
     const litLaptops = firstPending < 0 ? laptopStartingFlags.length : firstPending;
-    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st), litLaptops);
+    dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st), litLaptops, workstationOrdered);
+    if (workstationOrdered) {
+      workstationOrdered = false;
+      const receipt = $('workstation-receipt');
+      setText(receipt, '2× laptop earnings');
+      clearTimeout(workstationReceiptTimer);
+      workstationReceiptTimer = setTimeout(() => setText(receipt, ''), 4500);
+    }
     roomKey = state.location;
     animateStartingRoom = false;
   }
@@ -3379,6 +3396,10 @@
   // to the view. The same orders, inventory and cash are used by Customers and Shop.
   function createShiftDesk(accept, announce) {
     document.querySelector('meta[name="theme-color"]').content = '#12132e';
+    const bonus = make('span');
+    bonus.id = 'workstation-receipt';
+    bonus.setAttribute('role', 'status');
+    $('room-title').after(bonus);
     const milestone = E.MILESTONES[0].count;
     const cafe = E.CONTRACTS.find(def => def.id === 'lan').needs;
     const desk = make('section');

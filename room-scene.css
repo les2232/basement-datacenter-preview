@@ -39,11 +39,34 @@
    existing coloured indicator still appears when a job uses the machine. */
 #room[data-location="basement"] .doll-lights:not(.doll-lights-job) .doll-laptop-led { display:none; }
 .doll-laptop-glow { transition:opacity .65s ease-out; }
-.doll-laptop-shelf.is-installing { animation:doll-drop .37s cubic-bezier(.2,.8,.27,1) both; }
-.doll-laptop-shelf.is-installing .doll-laptop-glow {
-  animation:shelf-start .33s ease-out calc(.25s + var(--slot) * .085s) backwards;
+/* One purchase animation. Leave the SVG itself in its finished, printable state. */
+.doll-workstation.is-installing .doll-foldaway { animation:station-fold .31s ease-in both; }
+.doll-workstation.is-installing .doll-station-base { animation:station-fit .4s .16s ease-out backwards; }
+.doll-workstation.is-installing .doll-station-rail { animation:station-fit .36s .41s ease-out backwards; }
+.doll-workstation.is-installing .doll-unit {
+  animation:station-fit .31s ease-out calc(.36s + var(--slot) * .057s) backwards;
 }
-@keyframes shelf-start { from { opacity:0; } to { opacity:1; } }
+.doll-workstation.is-installing .doll-station-power path {
+  stroke-dasharray:124;
+  animation:station-wire .48s .53s ease-out backwards;
+}
+.doll-workstation.is-installing .doll-station-power { animation:station-install 1.94s ease-out; }
+.doll-workstation.is-installing .doll-desk-light { opacity:0; }
+.doll-workstation.is-installing .doll-laptop-glow {
+  animation:station-boot .29s ease-out calc(.75s + var(--slot) * .096s) backwards;
+}
+@keyframes station-fold {
+  from { opacity:1; }
+  to { opacity:0; transform:translate(-22px,11px); }
+}
+@keyframes station-fit {
+  from { opacity:0; transform:translateY(-24px); }
+  76% { opacity:1; transform:translateY(2px); }
+  to { transform:none; }
+}
+@keyframes station-wire { from { stroke-dashoffset:124; } to { stroke-dashoffset:0; } }
+@keyframes station-install { 0%,27%,100% { opacity:0; } 33%,85% { opacity:1; } }
+@keyframes station-boot { from { opacity:0; } 65% { opacity:1; filter:brightness(1.6); } }
 body.effects-reduced .doll-laptop-glow, body.effects-paused .doll-laptop-glow,
 #room.outside-view .doll-laptop-glow { transition:none; }
 .doll-neon { border-radius:50%; background:radial-gradient(ellipse,#fed6a326,transparent 70%); }

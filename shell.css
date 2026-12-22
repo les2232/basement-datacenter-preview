@@ -545,6 +545,13 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
 }
 [data-playtest=first-shift] #customer-open { color:#ffe1a1; border-color:#756082; font-weight:780; }
 [data-playtest=first-shift] .scene-heading h2 { font-weight:810; color:#ffefd7; }
+/* Announce the upgrade in the existing title space without moving the room. */
+[data-playtest=first-shift] .location-copy { position:relative; }
+.location-copy:has(#workstation-receipt:not(:empty)) > :not(#workstation-receipt) { opacity:0; }
+#workstation-receipt:not(:empty) {
+  position:absolute; inset:0; display:grid; align-content:center;
+  color:#96ffdb; font:820 .86rem/1.12 var(--font-ui); text-wrap:balance;
+}
 [data-playtest=first-shift] .game-nav { border-radius:14px; overflow:hidden; background:#242344; box-shadow:inset 0 1px #46436d; }
 [data-playtest=first-shift] .game-nav button { font-weight:740; color:#e4dff8; }
 [data-playtest=first-shift] .game-nav button:focus-visible { outline-offset:-4px; }
