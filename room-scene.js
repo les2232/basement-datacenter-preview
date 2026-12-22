@@ -1816,8 +1816,8 @@
   function createSiblingRoute() {
     const home=slots.sibling[0], stops=[serviceSpot('laptop',0),home,serviceSpot('laptop',2)];
     const actor={u:home[0],v:home[1],facing:1,walked:0,station:1,walking:false};
-    let lastTime=0, jobId=null, start=0, visit=false;
-    function step(now,job,enabled,still) {
+    let lastTime=0, jobId=null, start=0, end=1, visit=false;
+    function step(now,job,enabled,still,warehouse=false) {
       const dt=Math.min(100,Math.max(0,now-lastTime));
       lastTime=now;
       if(!enabled || still) {
@@ -1829,14 +1829,18 @@
       if(own && job.phase==='paused' && job.id===jobId) return actor;
       let station=1;
       if(own && job.phase==='running') {
-        if(job.id!==jobId) {
+        if(job.id!==jobId || (end<1 && job.progress>=end)) {
           jobId=job.id;
           start=job.progress;
+          // On a long Warehouse order, check both ends of the bench several
+          // times. Re-estimate at the middle desk after a speed change.
+          const rounds=warehouse && Number.isFinite(job.secondsLeft)?Math.ceil(job.secondsLeft/16):1;
+          end=rounds>1?start+(1-start)/rounds:1;
           // Allow about three seconds for the walk and three for typing.
           visit=job.secondsLeft>=6;
         }
         // Match the remaining work, including when an upgrade speeds it up.
-        const fraction=(job.progress-start)/Math.max(.0001,1-start);
+        const fraction=(job.progress-start)/Math.max(.0001,end-start);
         if(fraction>=.84 || job.secondsLeft<=1.1) visit=false;
         if(visit) station=fraction<.42?2:0;
       } else jobId=null;
@@ -2757,7 +2761,7 @@
         }
       }
       const sibling = siblingGroup.sprites[0]?.querySelector('use');
-      if (sibling && league<0) {
+      if (sibling && !stool) {
         const href=!still && siblingHalfMs && Math.floor(now / siblingHalfMs) % 2 ? '#doll-sibling-type' : '#doll-sibling';
         if (sibling.getAttribute('href') !== href) sibling.setAttribute('href', href);
       }
@@ -3109,7 +3113,9 @@
     // Only the body moves. The stool stays at the original service spot.
     function paintSibling(now,still) {
       const body=siblingGroup.sprites[0]?.querySelector('use');
-      if(!body || league<0) {
+      // The delivery sprite owns the Sibling until the desk has power.
+      const warehouseReady=warehousePro && power.dataset.warehouseSetup==='online';
+      if(!body || (league<0 && !warehouseReady)) {
         if(stool) {
           stool.remove(); stool=null;
           body?.removeAttribute('transform');
@@ -3124,8 +3130,8 @@
         stool.innerHTML=siblingStool();
         body.before(stool);
       }
-      const ready=upgraded && !installationPending && !laptops.node.classList.contains('is-installing');
-      const pose=siblingRoute.step(now,siblingJob,ready,still);
+      const ready=warehouseReady || (upgraded && !installationPending && !laptops.node.classList.contains('is-installing'));
+      const pose=siblingRoute.step(now,siblingJob,ready,still,warehouseReady);
       const paused=siblingJob?.phase==='paused';
       const working=siblingJob && !paused;
       const [x,y]=floorPoint(pose.u,pose.v), [hx,hy]=floorPoint(...slots.sibling[0]);
@@ -3153,8 +3159,8 @@
       if(crewPaused()) return;
       const still=crewStill();
       crew.step(now,still,fromFrame);
-      const siblingMoving=playtest==='first-shift' && paintSibling(now,still);
       paintCrew();
+      const siblingMoving=playtest==='first-shift' && paintSibling(now,still);
       if(!crewFrame && !crewTimer && !still && (siblingMoving || crew.busy())) {
         crewTimer=setTimeout(()=>{
           crewTimer=0;
@@ -3616,7 +3622,7 @@
           const text='×'+(n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'k':n);
           // A badge can outlast a change of furniture. Leave the front aisle clear.
           const [x,y]=floorPoint(...marks[0]);
-          const offsets={laptop:warehouse?[-61,23]:league>=0?[80,54]:[17,23],tower:league>=0 && bankCount?[-18,51]:[10,20],
+          const offsets={laptop:warehouse?(warehousePro?[-85,11]:[-61,23]):league>=0?[80,54]:[17,23],tower:league>=0 && bankCount?[-18,51]:[10,20],
             rack:state.location==='basement'?[-19,-75]:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
           const [dx,dy]=offsets[id];
           g.badge.setAttribute('transform','translate('+(x+dx)+' '+(y+dy)+')');
@@ -3657,7 +3663,7 @@
           changed=true;
         }
       }
-      const assigned=league>=0 && customers?.jobs.filter(job=>job.crew==='sibling' && job.queuedBehind==null);
+      const assigned=(league>=0 || warehousePro) && customers?.jobs.filter(job=>job.crew==='sibling' && job.queuedBehind==null);
       siblingJob=assigned && (assigned.find(job=>job.phase==='running') || assigned.find(job=>job.phase==='prep') || assigned[0]);
       const siblingRate=window.Economy.lookup('staff','sibling')?.jobsPerSecond[state.staff.sibling-1]||0;
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
