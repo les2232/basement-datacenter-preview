@@ -1678,12 +1678,24 @@
       if(job.type==='finals' && view.machines.rack>0) {
         // A crossing takes about 4–5 seconds. Six stops leave time to work
         // at each machine. Rejoin the current leg after a reload or install.
-        round={id:job.id};
+        if(round?.id!==job.id) round={id:job.id};
         const leg=Math.min(5,Math.floor(job.progress*6));
-        const rack=leg%2===1, bank=Math.floor(leg/2)%2;
+        const rack=leg%2===1, pair=Math.floor(leg/2)%2;
+        // Alternate the two visible racks. On reload the current pair gives
+        // the starting side. Count a visit only once the worker has arrived.
+        const checked=attendedMachine();
+        if(checked?.job===job.id && checked.id==='rack') round.lastRack=checked.index;
+        if(rack && round.leg!==leg) {
+          // Keep the destination fixed through purchases. Give a new rack
+          // its own inspection after the installer has left it.
+          const installing=staffActors().some(({task})=>task?.kind==='install' && task.id==='rack' && task.index===1);
+          const next=round.lastRack==null?pair:1-round.lastRack;
+          round.rack=view.machines.rack>=2 && !installing ? next : 0;
+        }
+        round.leg=leg;
         visit={kind:'tournament',job:job.id,id:rack?'rack':'tower',
-          index:rack || banks===1 ? 0 : bank,
-          side:rack || banks===2 ? 'full' : bank===0?'left':'right'};
+          index:rack?round.rack:Math.min(pair,banks-1),
+          side:rack || banks===2 ? 'full' : pair===0?'left':'right'};
         return;
       }
       if(!(job.secondsLeft>=CREW.matchCheckMs/1000)) { round=null; return; }
@@ -1867,11 +1879,13 @@
     function target(task) {
       if(task.kind==='greet' || task.kind==='collect') return customerSpots[location].reception;
       const spot=serviceSpot(task.id,task.index,view.towerBankCount,location);
-      // The upper laptop screens obscure the middle of the first rack on phones.
-      if(view.firstShift && task.id==='rack' && jobs.get(task.job)?.type==='finals') {
+      // The second rack's default install spot is also the first rack's
+      // inspection spot. Keep the two workers on their own side of the aisle.
+      const fitting=task.kind==='install' && task.index===1;
+      if(view.firstShift && task.id==='rack' && jobs.get(fitting?round?.id:task.job)?.type==='finals') {
         spot[0]+=footprints.rack[0]/2;
         // Stand beside the bays during a check so the clipboard clears the scan.
-        if(task.kind==='tournament') spot[0]+=18;
+        if(task.kind==='tournament' || fitting) spot[0]+=task.index===1?24:18;
       }
       if(task.kind==='tournament' && task.side!=='full') spot[0]+=task.side==='left'?-12:12;
       return spot;
@@ -2698,7 +2712,9 @@
       }
       // Keep the new trophy visible throughout the Finals.
       if(id==='rack' && league>0) {
-        const [x,y]=floorPoint(u+w,v,4);
+        // Anchor the badge past the last visible rack, clear of both checks.
+        const [right]=slots.rack[Math.max(0,groups.get(id).sprites.length-1)];
+        const [x,y]=floorPoint(right+w,v,4);
         return [x+55,y-8,55];
       }
       return floorPoint(u+w/2,v+d/2,top+(equipmentHeight[id]||14)+9);
@@ -2788,7 +2804,12 @@
           group.leader?.remove();
           if(offset) {
             group.leader=create('path',{d:'M0 -2v10h-'+offset,fill:'none',stroke:'#614751','stroke-width':1.5});
-            group.node.prepend(group.leader);
+            // The rack connector passes through the Sysadmin's inspection spot.
+            // Keep the badge in front and the line behind the worker.
+            if(anchor==='rack') {
+              group.leader.setAttribute('transform',group.node.getAttribute('transform'));
+              svg.insertBefore(group.leader,things);
+            } else group.node.prepend(group.leader);
           }
           group.hit.base={left:(100*(x+263)/587)+'%',top:(100*(y-14.5+174)/463)+'%'};
           hitsDirty=true;
@@ -2812,6 +2833,7 @@
     }
     function removeGroup(anchor) {
       const group=tagGroups.get(anchor);
+      group.leader?.remove();
       group.node.remove(); group.hit.remove(); tagGroups.delete(anchor);
       hitsDirty=true;
     }
