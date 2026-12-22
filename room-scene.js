@@ -1277,7 +1277,9 @@
     laptop:[[58,185,37],[89,185,37],[118,185,37]],tower:[[160,205],[182,205]],fan:[[27,253],[55,253]],
   };
   const basementLaptops=[...slots.laptop,[149,184,37],[151,153,37]];
+  const basementRacks=[...slots.rack,[153,27]];
   function roomSlots(id,location) {
+    if(id==='rack' && location==='basement') return basementRacks;
     return id==='laptop' && location==='basement'?basementLaptops:slots[id];
   }
   // The first-shift expansion doubles the workbench vertically. Both rows share
@@ -1680,22 +1682,26 @@
         // at each machine. Rejoin the current leg after a reload or install.
         if(round?.id!==job.id) round={id:job.id};
         const leg=Math.min(5,Math.floor(job.progress*6));
-        const rack=leg%2===1, pair=Math.floor(leg/2)%2;
-        // Alternate the two visible racks. On reload the current pair gives
-        // the starting side. Count a visit only once the worker has arrived.
+        const rack=leg%2===1, pair=Math.floor(leg/2), bank=pair%2;
+        // Count actual visits. On reload, match progress tells us which
+        // rack comes next even when the third bank visit is back at bank one.
         const checked=attendedMachine();
         if(checked?.job===job.id && checked.id==='rack') round.lastRack=checked.index;
         if(rack && round.leg!==leg) {
-          // Keep the destination fixed through purchases. Give a new rack
-          // its own inspection after the installer has left it.
-          const installing=staffActors().some(({task})=>task?.kind==='install' && task.id==='rack' && task.index===1);
-          const next=round.lastRack==null?pair:1-round.lastRack;
-          round.rack=view.machines.rack>=2 && !installing ? next : 0;
+          // Keep the destination fixed through purchases. Avoid a second
+          // trip to a new rack and keep clear of the Manager's installs.
+          const racks=Math.min(view.machines.rack,basementRacks.length);
+          const next=(round.lastRack==null?pair:round.lastRack+1)%racks;
+          const installer=staffActors().find(({task})=>task?.kind==='install' && task.id==='rack' && task.index===next);
+          // On the last stop the Sysadmin can finish fitting rack three
+          // and check it in place, with no return trip or lost inspection.
+          const inPlace=next===2 && installer?.role==='sysadmin';
+          round.rack=installer && !inPlace ? (next+1)%racks : next;
         }
         round.leg=leg;
         visit={kind:'tournament',job:job.id,id:rack?'rack':'tower',
-          index:rack?round.rack:Math.min(pair,banks-1),
-          side:rack || banks===2 ? 'full' : pair===0?'left':'right'};
+          index:rack?round.rack:Math.min(bank,banks-1),
+          side:rack || banks===2 ? 'full' : bank===0?'left':'right'};
         return;
       }
       if(!(job.secondsLeft>=CREW.matchCheckMs/1000)) { round=null; return; }
@@ -1840,7 +1846,7 @@
             for(const bank of towerBankSites.slice(0,view.towerBankCount)) solid.push(bank.floor);
             continue;
           }
-          slots[id].slice(0,n).forEach(([u,v])=>solid.push([u,v,...footprints[id]]));
+          roomSlots(id,location).slice(0,n).forEach(([u,v])=>solid.push([u,v,...footprints[id]]));
           const [u,v,z=0]=slots[id][0], [du,dv,dz]=indicatorPositions[id]||[];
           if(du===undefined) continue;
           const [x,y]=floorPoint(u+du,v+dv,z+dz), r=id==='fan'?7:2.5;
@@ -1879,13 +1885,13 @@
     function target(task) {
       if(task.kind==='greet' || task.kind==='collect') return customerSpots[location].reception;
       const spot=serviceSpot(task.id,task.index,view.towerBankCount,location);
-      // The second rack's default install spot is also the first rack's
-      // inspection spot. Keep the two workers on their own side of the aisle.
-      const fitting=task.kind==='install' && task.index===1;
+      // A new rack's default install spot overlaps the previous rack's
+      // inspection spot. Keep each worker beside their own machine.
+      const fitting=task.kind==='install' && task.index>0;
       if(view.firstShift && task.id==='rack' && jobs.get(fitting?round?.id:task.job)?.type==='finals') {
         spot[0]+=footprints.rack[0]/2;
         // Stand beside the bays during a check so the clipboard clears the scan.
-        if(task.kind==='tournament' || fitting) spot[0]+=task.index===1?24:18;
+        if(task.kind==='tournament' || fitting) spot[0]+=task.index>0?24:18;
       }
       if(task.kind==='tournament' && task.side!=='full') spot[0]+=task.side==='left'?-12:12;
       return spot;
@@ -2712,8 +2718,8 @@
       }
       // Keep the new trophy visible throughout the Finals.
       if(id==='rack' && league>0) {
-        // Anchor the badge past the last visible rack, clear of both checks.
-        const [right]=slots.rack[Math.max(0,groups.get(id).sprites.length-1)];
+        // Anchor the badge past the last visible rack, clear of the clipboard.
+        const [right]=roomSlots(id,lastLocation)[Math.max(0,groups.get(id).sprites.length-1)];
         const [x,y]=floorPoint(right+w,v,4);
         return [x+55,y-8,55];
       }
@@ -3109,7 +3115,7 @@
           // A badge can outlast a change of furniture. Leave the front aisle clear.
           const [x,y]=floorPoint(...marks[0]);
           const offsets={laptop:league>=0?[80,54]:[17,23],tower:league>=0 && bankCount?[-18,51]:[10,20],
-            rack:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
+            rack:state.location==='basement'?[-31,-75]:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
           const [dx,dy]=offsets[id];
           g.badge.setAttribute('transform','translate('+(x+dx)+' '+(y+dy)+')');
           g.badge.lastChild.textContent=text;
@@ -3174,6 +3180,9 @@
             const drawn=5*towerBankCount;
             const bankLabel=towerBankCount===1?'one wired bank':'two wired banks';
             return count+' Desktop Towers'+(count>drawn?', '+drawn+' shown':'')+' in '+bankLabel;
+          }
+          if(id==='rack' && state.location==='basement' && count>=basementRacks.length) {
+            return count+' Rack Servers, '+(count>basementRacks.length?'three shown in a row':'three in a row');
           }
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
