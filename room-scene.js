@@ -1277,7 +1277,17 @@
     laptop:[[58,185,37],[89,185,37],[118,185,37]],tower:[[160,205],[182,205]],fan:[[27,253],[55,253]],
   };
   const basementLaptops=[...slots.laptop,[149,184,37],[151,153,37]];
-  const basementRacks=[...slots.rack,[153,27],[190,27],[227,27]];
+  // The sixth cabinet fits just inside the left end of the back wall. Leave
+  // the other five in place and keep the right-hand customer aisle open.
+  const basementRacks=[...slots.rack,[153,27],[190,27],[227,27],[25,4]];
+  const rightmostRack=4; // Zero-based. The sixth purchase extends the row to the left.
+  // A full row reads left to right as 6, 1, 2, 3, 4, 5. Check a pair after
+  // each bank crossing. Start times are seconds of the 60s Finals clock.
+  const pairedChecks=[
+    {at:0,bank:0},   {at:8.5,rack:5}, {at:17,rack:0},
+    {at:21,bank:1},  {at:29,rack:1},  {at:37,rack:2},
+    {at:41,bank:0},  {at:48.5,rack:3},{at:55.8,rack:4},
+  ];
   function roomSlots(id,location) {
     if(id==='rack' && location==='basement') return basementRacks;
     return id==='laptop' && location==='basement'?basementLaptops:slots[id];
@@ -1682,18 +1692,32 @@
       }
       if(job.phase!=='running') { round=null; return; }
       if(job.type==='finals' && view.machines.rack>0) {
-        // Keep three bank visits. Spread the extra walking time across the
-        // 60s match: six 8.5s legs leave 4.5s each for racks four and five.
-        if(round?.id!==job.id) round={id:job.id};
-        const racks=Math.min(view.machines.rack,basementRacks.length);
+        const elapsed=job.progress*60;
+        const six=view.machines.rack>=basementRacks.length;
+        if(round?.id!==job.id || (round.paired && !six)) round={id:job.id,paired:six};
+        if(six && elapsed<pairedChecks[1].at) round.paired=true;
+        if(six && round.paired) {
+          let leg=0;
+          while(leg+1<pairedChecks.length && elapsed>=pairedChecks[leg+1].at) leg++;
+          const stop=pairedChecks[leg], rack=stop.rack!=null;
+          if(round.leg!==leg) round.rack=stop.rack;
+          round.leg=leg;
+          if(rack && rackInstaller(round.rack)?.role==='manager') return;
+          visit={kind:'tournament',job:job.id,id:rack?'rack':'tower',
+            index:rack?round.rack:Math.min(stop.bank,banks-1),side:'full'};
+          return;
+        }
+        // A late purchase must not rewind the pairs already in progress.
+        // Use the repeat bank visit for the new cabinet, then finish as before.
+        const racks=Math.min(view.machines.rack,rightmostRack+1);
         const stride=racks===5?8.5:racks===4?9:10;
         const leg=racks===5 && job.secondsLeft<=4.5 ? 7
-          : Math.min(racks>=4?6:5,Math.floor(job.progress*60/stride));
+          : Math.min(racks>=4?6:5,Math.floor(elapsed/stride));
         const rack=leg%2===1 || leg>=6, pair=Math.floor(leg/2), bank=pair%2;
         // Count actual visits. On reload, match progress tells us which
         // rack comes next even when the third bank visit is back at bank one.
         const checked=attendedMachine();
-        if(checked?.job===job.id && checked.id==='rack') round.lastRack=checked.index;
+        if(checked?.job===job.id && checked.id==='rack' && checked.index<racks) round.lastRack=checked.index;
         if(rack && round.leg!==leg) {
           // Keep the destination fixed through purchases. Avoid a second
           // trip to a new rack and keep clear of the Manager's installs.
@@ -1705,6 +1729,11 @@
           round.rack=installer && !inPlace ? (next+1)%racks : next;
         }
         round.leg=leg;
+        if(six && leg===4) {
+          if(rackInstaller(5)?.role==='manager') return;
+          visit={kind:'tournament',job:job.id,id:'rack',index:5,side:'full'};
+          return;
+        }
         visit={kind:'tournament',job:job.id,id:rack?'rack':'tower',
           index:rack?round.rack:Math.min(bank,banks-1),
           side:rack || banks===2 ? 'full' : bank===0?'left':'right'};
@@ -1895,6 +1924,9 @@
       // inspection spot. Keep each worker beside their own machine.
       const fitting=task.kind==='install' && task.index>0;
       if(view.firstShift && task.id==='rack' && jobs.get(fitting?round?.id:task.job)?.type==='finals') {
+        // Work from the aisle beside the end cabinet, clear of the monitors.
+        if(task.index===5) return [111,63];
+        if(task.index===0 && task.kind==='tournament' && view.machines.rack>=6) return [141,69];
         // Approach the last cabinet from the aisle, facing right. Standing
         // on its far side would put the clipboard on the first customer.
         if(task.index===4) return [spot[0]+13,spot[1]+41];
@@ -1921,7 +1953,9 @@
         // Sysadmin has vacated that spot before sending the Manager there.
         if(actor.role==='manager' && task.kind==='install' && task.id==='rack') {
           const busy=actors.get('sysadmin')?.task;
-          if(busy?.kind==='tournament' && busy.id==='rack' && busy.index===task.index) return null;
+          // A purchase can also extend the row beside a check already in progress.
+          if(busy?.kind==='tournament' && busy.id==='rack' &&
+            (busy.index===task.index || (busy.index===0 && task.index===5))) return null;
         }
         actor.queue.shift();
         if(now-task.at<=CREW.staleMs && valid(task)) return task;
@@ -1940,14 +1974,21 @@
       // After an interruption, skip only as many stops as necessary to
       // finish the final checks. Never send both workers to the same rack.
       const fullRow=match?.type==='finals' && view.machines.rack>=4;
-      const last=fullRow?Math.min(view.machines.rack,basementRacks.length)-1:0;
-      const finishing=fullRow && round.leg>=5 && task.index>=2;
+      const last=fullRow?Math.min(view.machines.rack-1,rightmostRack):0;
+      // The paired route finishes with racks 4–5. The earlier route finishes
+      // with racks 3–5, even when rack 6 was installed partway through.
+      const lastCrossing=round?.paired?6:4;
+      const firstAfter=round?.paired?3:2;
+      const finishing=fullRow && round.leg>lastCrossing && task.index>=firstAfter;
       // When a worker is already fitting the last rack, give the earlier
       // cabinets priority before doubling back to check the new one.
       const end=finishing && task.index<last && rackInstaller(last)?last-1:last;
       const hop=check+(still?0:1);
       let budget=travel;
-      if(fullRow && round.leg===4) budget-=check+(still?0:4.5)+(last-2)*hop;
+      if(fullRow && round.leg===lastCrossing) {
+        const crossing=task.id==='rack'?2:4.5;
+        budget-=check+(still?0:crossing)+(last-firstAfter)*hop;
+      }
       if(finishing) budget-=(end-task.index)*hop;
       while(!canReach(task,budget)) {
         if(!finishing || task.index>=end) {
@@ -2754,8 +2795,8 @@
       }
       // Keep the new trophy visible throughout the Finals.
       if(id==='rack' && league>0) {
-        // Anchor the badge past the last visible rack, clear of the clipboard.
-        const visible=groups.get(id).sprites.length;
+        // The right-hand end stays put when the sixth rack appears on the left.
+        const visible=Math.min(rightmostRack+1,groups.get(id).sprites.length);
         const [right]=roomSlots(id,lastLocation)[Math.max(0,visible-1)];
         // Clear the customer speech bubbles and their touch targets on phones.
         const [x,y]=floorPoint(right+w,v,visible===5?76:visible===4?59:4);
@@ -3133,7 +3174,11 @@
             unit.addEventListener('animationend',()=>unit.classList.remove('doll-arriving'),{once:true});
             drops--;
           }
-          socket.append(unit);(onShelf?upperShelf:g.node).append(socket);g.sprites.push(socket);
+          socket.append(unit);
+          // Keep inventory indices stable, but draw the leftmost rack behind rack one.
+          if(id==='rack' && g.sprites.length===5) g.node.prepend(socket);
+          else (onShelf?upperShelf:g.node).append(socket);
+          g.sprites.push(socket);
         }
         while(g.banks.length>bankCount) g.banks.pop().remove();
         while(g.banks.length<bankCount){
@@ -3153,7 +3198,7 @@
           // A badge can outlast a change of furniture. Leave the front aisle clear.
           const [x,y]=floorPoint(...marks[0]);
           const offsets={laptop:league>=0?[80,54]:[17,23],tower:league>=0 && bankCount?[-18,51]:[10,20],
-            rack:state.location==='basement'?[-31,-75]:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
+            rack:state.location==='basement'?[-19,-75]:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
           const [dx,dy]=offsets[id];
           g.badge.setAttribute('transform','translate('+(x+dx)+' '+(y+dy)+')');
           g.badge.lastChild.textContent=text;
@@ -3220,7 +3265,7 @@
             return count+' Desktop Towers'+(count>drawn?', '+drawn+' shown':'')+' in '+bankLabel;
           }
           if(id==='rack' && state.location==='basement' && count>=3) {
-            const number=count===3?'three':count===4?'four':'five';
+            const number=['three','four','five','six'][Math.min(count,basementRacks.length)-3];
             return count+' Rack Servers, '+number+(count>basementRacks.length?' shown':'')+' in a row';
           }
           return labels[id]+(id in state.staff?' level ':' ×')+count;
