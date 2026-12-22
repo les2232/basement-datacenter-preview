@@ -88,22 +88,42 @@
       +packed(275,210,0,29,30,18,false)+packed(276,211,18,27,28,18,true)
       +carton(296,243,0,16,17,12)+tile(296,249,16,5,12,'#61f3de')+'</g>';
   }
+  // Pin both the paper and the live drawing above the stairs. A poster
+  // leaves only a narrow strip for the plan.
+  const planWidth=poster=>poster?57:95;
+  const onWallPlan=(poster,art)=>face('side',0,57+planWidth(poster),138,art);
   function expansionPlans(poster) {
-    // Pin the plan above the stairs. With a poster, use the narrow
-    // strip alongside it instead of covering the player's decoration.
-    const w=poster?57:100, edge=w-6, split=w-39;
+    const w=planWidth(poster);
     const diagram=rect(2,3,w,62,'#36183273',2)+rect(-2,-2,w+4,63,'#ffefca',2)
       +rect(0,0,w,59,'#164a94',1)+rect(2,2,w-4,55,'#1763b4',1)
       +range(Math.floor(w/8),i=>line(i*8+4,3,i*8+4,55,'#4085c6',.8))
       +range(7,i=>line(3,5+i*8,w-3,5+i*8,'#4085c6',.8))
       +rect(w/2-20,-4,40,14,'#ffe395',1)+printInk('PLANS',w/2-16,0,1.14,'#482e52')
-      +stroke('M'+split+' 16H7V51H'+(edge-17)+'m7 0h10V16H'+(split+9),'#eeffff',3.3)
-      +stroke('M'+split+' 16v12m0 11v12M7 32h'+(split-7),'#eeffff',2.8)
-      +(poster?'':stroke('M29 16v7m0 9v19M44 32v-8M36 39h16v6H36Z','#c1efff',2.5))
-      +group(stroke('M-20 0H7M0-7l7 7-7 7','#ffdc65',3.8)
-        +stroke('M-10-11C-1-21 16-14 16 0S1 19-10 13-20-7-6-15','#ffcc54',2.8),'translate('+(edge-16)+' 33)')
       +[6,w-6].map(x=>ellipse(x,5,3.8,3.6,'#792441')+ellipse(x,3,3.6,3.6,'#ff664b')+ellipse(x-1,2,1.2,1.2,'#fff2be')).join('');
-    return '<g data-expansion-plans="">'+face('side',0,poster?114:171,138,diagram)+'</g>';
+    return '<g data-expansion-plans="">'+onWallPlan(poster,diagram)+'</g>';
+  }
+  // Keep the ink in the live SVG so earnings never re-rasterize the room.
+  // Each quarter of the move goal fills one room, including partial credit.
+  function planInk(poster,percent,ready) {
+    const w=planWidth(poster), inset=poster?2:6;
+    const rooms=range(4,i=>{
+      const split=w/2+(i<2?inset:-inset);
+      const x=i%2?split+2:5, y=i<2?14:36;
+      const width=i%2?w-5-x:split-2-x;
+      const fill=Math.min(1,Math.max(0,percent/25-i));
+      const walls=fill===1?'stroke="#0c365f"':'stroke="#d0faff" stroke-dasharray="8 4"';
+      const room=rect(0,0,width,18,'#0e4488')
+        +rect(0,0,round(width*fill),18,'#80ffe1')
+        +'<rect width="'+width+'" height="18" fill="none" stroke-width="2.6" '+walls+'/>'
+        +(fill===1?stroke('M5 12V5H'+(width-6),'#24949f',2.5):'');
+      return group(room,'translate('+x+' '+y+')');
+    });
+    const arrow='M-6 0H6M1-5l5 5-5 5';
+    const mark=ready
+      ? '<g data-move-ready="">'+ellipse(0,0,18,18,'#113563')+ellipse(0,0,15,15,'#ffdc65')
+        +stroke('M-8 0l6 6L9-7','#422944',5)+'</g>'
+      : stroke(arrow,'#0c365f',6.6)+stroke(arrow,'#ffdc65',3.4);
+    return onWallPlan(poster,rooms+group(mark,'translate('+(w-(poster?17:25))+' '+(ready?35:45)+')'));
   }
   function bench(u,v,w,d,h) {
     return feetShadow(u,v,w,d)+[[2,2],[w-6,2],[2,d-6],[w-6,d-6]].map(([x,y])=>block(u+x,v+y,0,4,4,h,walnut)).join('')
@@ -2281,6 +2301,11 @@
     svg.innerHTML=defs(true);
     const clutter=create('g',{'aria-hidden':'true'}),things=create('g'),badges=create('g',{'aria-hidden':'true'});
     const parcel=create('g',{'data-moving-carton':'','aria-hidden':'true','pointer-events':'none'});
+    const plan=create('g',{'aria-hidden':'true','pointer-events':'none'});
+    let planPercent=-1, moveReady=false;
+    const settlePlan=()=>plan.classList.remove('doll-plan-glow');
+    plan.addEventListener('animationend',settlePlan);
+    plan.addEventListener('animationcancel',settlePlan);
     const landed=()=>parcel.classList.remove('doll-arriving');
     parcel.addEventListener('animationend',landed);
     parcel.addEventListener('animationcancel',landed);
@@ -2316,6 +2341,29 @@
     let signLight, customersOn=false, flyerHeight=0, leafCount=0, league=-1, upgraded=false, packing=false;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
+    function paintPlan() {
+      plan.setAttribute('data-plan-progress',planPercent);
+      plan.innerHTML=planInk(equipped.poster,planPercent,moveReady);
+    }
+    function updatePlan(state) {
+      // Divide by a one-percent share of the goal so exact dollar milestones
+      // such as $290,000 don't round down to 28% in floating point.
+      const percent=packing?Math.min(100,Math.floor(state.lifetime/(window.Economy.CONFIG.moveGoal/100))):-1;
+      const ready=packing && window.Economy.canMove(state);
+      if(percent===planPercent && ready===moveReady) return false;
+      const advance=planPercent>=0 && (Math.floor(percent/25)>Math.floor(planPercent/25) || ready && !moveReady);
+      planPercent=percent;
+      moveReady=ready;
+      if(packing) {
+        paintPlan();
+        if(!plan.isConnected) clutter.before(plan);
+        if(advance && !crewStill() && !crewPaused()) plan.classList.add('doll-plan-glow');
+      } else {
+        settlePlan();
+        plan.remove();
+      }
+      return true;
+    }
     const markers = new Map();
     const editSize=new ResizeObserver(()=>{ if(editing) updateTargets(lastLocation); });
     function background(loc) {
@@ -2373,7 +2421,9 @@
         if (open) editSize.observe(svg);
         else editSize.disconnect();
       }
+      const posterChanged=!!equipped.poster!==!!next.poster;
       equipped=next; decorKey=key; editing=open; selectedSlot=activeSlot;
+      if(packing && posterChanged) paintPlan();
       frame.classList.toggle('doll-decorating',editing);
       svg.setAttribute('role',editing?'group':'img');
       if (changed && lastLocation) background(lastLocation);
@@ -3195,6 +3245,7 @@
         frame.classList.toggle('doll-customers',customersOn);
       }
       if(changed || doorChanged) background(state.location);
+      if(updatePlan(state)) changed=true;
       if(locationChanged){
         // The basement cooler sits behind bank B. Other rooms keep the
         // original paint order. Workers use this same order for occlusion.
@@ -3396,7 +3447,7 @@
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
         if(flyerHeight) contents.push('Tournament Night flyer from the Gaming café');
-        if(packing) contents.push('moving boxes and expansion plans for the next space');
+        if(packing) contents.push('moving boxes and expansion plans for the next space, '+planPercent+'% of the move goal earned this run'+(moveReady?', ready to move out':''));
         if(league>0) contents.push(league===3?'League sign with a championship star':league===2?'League sign with a glowing trophy':'League sign with an unlit trophy');
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
       }

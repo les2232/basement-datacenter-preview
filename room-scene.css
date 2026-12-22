@@ -78,6 +78,10 @@ body.effects-reduced .doll-laptop-glow, body.effects-paused .doll-laptop-glow,
   .doll-count rect, .doll-count text { transform:scale(1.43); transform-origin:0 0; }
 }
 .doll-arriving { animation: doll-drop .37s cubic-bezier(.2,.8,.27,1) both; }
+.doll-plan-glow { animation: plan-glow .8s ease-out; }
+@keyframes plan-glow {
+  30% { filter: brightness(1.7) drop-shadow(0 0 7px #79ffec); }
+}
 @keyframes doll-drop {
   0% { transform: translateY(-12px); opacity: 0; }
   64% { transform: translateY(2px); opacity: 1; }
