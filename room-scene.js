@@ -1570,6 +1570,8 @@
   // spot (their post), wait there, hand over their job if it is accepted, and walk out.
   // Everything they do follows a change in the read-only `customers` view.
   const visitorTasks=new Set(['greet','setup','collect']);
+  // Finals setup stays at the rack. The running match uses the same bank checks as the café.
+  const bankMatches=new Set(['lan','qualifier','finals']);
   // The machine a customer job is shown on: the type it needs, else the biggest one in the
   // room. Jobs rent a share of every machine, so this is where the job's tag sits and where
   // the crew sets it up, not a claim that those units alone do the work.
@@ -1666,7 +1668,7 @@
       held=false;
       const banks=view.towerBankCount;
       const job=view.firstShift && location==='basement' && banks && actors.has('sysadmin') &&
-        view.customers?.jobs.find(j=>j.type==='lan' && j.crew==='sysadmin' && j.queuedBehind==null);
+        view.customers?.jobs.find(j=>bankMatches.has(j.type) && j.crew==='sysadmin' && j.queuedBehind==null);
       if(!job || job.phase==='prep') { round=null; return; }
       if(job.phase==='paused') {
         held=round?.id===job.id;
@@ -1851,6 +1853,10 @@
     function target(task) {
       if(task.kind==='greet' || task.kind==='collect') return customerSpots[location].reception;
       const spot=serviceSpot(task.id,task.index,view.towerBankCount,location);
+      // The upper laptop screens obscure the middle of the first rack on phones.
+      if(view.firstShift && task.kind==='setup' && task.id==='rack' && jobs.get(task.job)?.type==='finals') {
+        spot[0]+=footprints.rack[0]/2;
+      }
       if(task.kind==='tournament' && task.side!=='full') spot[0]+=task.side==='left'?-12:12;
       return spot;
     }
