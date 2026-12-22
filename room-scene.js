@@ -1277,18 +1277,24 @@
     laptop:[[58,185,37],[89,185,37],[118,185,37]],tower:[[160,205],[182,205]],fan:[[27,253],[55,253]],
   };
   const basementLaptops=[...slots.laptop,[149,184,37],[151,153,37]];
-  // Cabinet six extends the back row to the left. Cabinet seven stands
-  // beside the cooler on the right, clear of the customer queue.
-  const basementRacks=[...slots.rack,[153,27],[190,27],[227,27],[25,4],[301,138]];
-  const basementLiquid=[[247,141]]; // Keep a service aisle beside the freestanding rack.
+  // The wall reads left to right as 6, 1, 2, 3, 4, 5. Leave a service
+  // aisle between the two freestanding cabinets beside the Liquid Loop.
+  const basementRacks=[...slots.rack,[153,27],[190,27],[227,27],[25,4],[301,138],[254,134]];
+  const basementLiquid=[[209,138]];
   const rightmostRack=4; // Right end of the wall, zero-based.
-  const aisleRack=6; // The seventh purchase.
-  // The wall reads left to right as 6, 1, 2, 3, 4, 5. Visit a pair after
-  // each crossing. The seventh cabinet takes the repeat trip to bank A.
+  const aisleRack=6, innerRack=7; // Seventh and eighth purchases.
+  // Times to set out for each stop on the 60-second match clock.
   const pairedChecks=[
     {at:0,bank:0},   {at:8.5,rack:5}, {at:17,rack:0},
     {at:21,bank:1},  {at:29,rack:1},  {at:37,rack:2},
     {at:41,bank:0,extraRack:aisleRack}, {at:48.5,rack:3},{at:55.8,rack:4},
+  ];
+  // With both aisle racks, finish four wall checks before crossing to
+  // bank B. The long walk back around the towers starts at 36.5 seconds.
+  const eightChecks=[
+    ...pairedChecks.slice(0,3), {at:21,rack:1}, {at:25,rack:2},
+    {at:29,bank:1}, {at:36.5,rack:aisleRack}, {at:46,rack:innerRack},
+    {at:50.4,rack:3}, {at:55.9,rack:4},
   ];
   function roomSlots(id,location) {
     if(id==='rack' && location==='basement') return basementRacks;
@@ -1561,7 +1567,8 @@
   function serviceSpot(id,index,bankCount=0,location='basement') {
     const [u,v,w,d]=serviceFootprint(id,index,bankCount,location);
     if(location==='basement' && id==='rack' && index===aisleRack) return [303,195];
-    if(location==='basement' && id==='liquid') return [u+w+12,v+d+7];
+    if(location==='basement' && id==='rack' && index===innerRack) return [291,153];
+    if(location==='basement' && id==='liquid') return [213,177];
     if(id==='ac') return [u+44,v+48];
     if(id==='laptop') {
       if(location==='basement' && index>=slots.laptop.length) return [u+w+11,v+d/2];
@@ -1702,9 +1709,20 @@
         if(round?.id!==job.id || (round.paired && !six)) round={id:job.id,paired:six};
         if(six && elapsed<pairedChecks[1].at) round.paired=true;
         if(six && round.paired) {
+          // Switch routes only where their progress agrees. Buying rack
+          // eight halfway through the wall must not replay the first pair.
+          // Leave half a second earlier on the shared crossing when the
+          // eighth rack arrived late. A scan already underway finishes first.
+          const useEight=view.machines.rack>innerRack;
+          const joiningAisle=elapsed>=pairedChecks[6].at-.5 && elapsed<pairedChecks[7].at;
+          if(!round.route || !useEight || elapsed<pairedChecks[3].at || joiningAisle) {
+            const next=useEight?eightChecks:pairedChecks;
+            if(next!==round.route) { round.route=next; round.leg=null; }
+          }
+          const route=round.route;
           let leg=0;
-          while(leg+1<pairedChecks.length && elapsed>=pairedChecks[leg+1].at) leg++;
-          const stop=pairedChecks[leg];
+          while(leg+1<route.length && elapsed>=route[leg+1].at) leg++;
+          const stop=route[leg];
           const rack=stop.extraRack!=null && view.machines.rack>stop.extraRack ? stop.extraRack : stop.rack;
           // The player can buy the aisle cabinet during the return crossing.
           if(round.leg!==leg || stop.extraRack!=null) round.rack=rack;
@@ -1882,10 +1900,10 @@
         baked.push(...benchLeaves.slice(0,benchLeafCount(location,counts.laptop)));
         if(view.plant) baked.push(decorPlant);
         else if(location==='office') baked.push(officePlant);
-        // Approach the aisle rack along the same path even if a new Liquid
-        // Loop is installed while the Sysadmin is crossing the floor.
-        if(location==='basement' && counts.rack>aisleRack && !counts.liquid && key==='sysadmin') {
-          solid.push([...basementLiquid[0],...footprints.liquid]);
+        // Keep the approach clear if either machine is installed mid-walk.
+        if(location==='basement' && counts.rack>aisleRack && key==='sysadmin') {
+          if(!counts.liquid) solid.push([...basementLiquid[0],...footprints.liquid]);
+          if(counts.rack===innerRack) solid.push([...basementRacks[innerRack],...footprints.rack]);
         }
         for(const [id,n] of Object.entries(counts)) {
           if(!(n>0) || !equipmentHeight[id]) continue;
@@ -1940,13 +1958,16 @@
       // inspection spot. Keep each worker beside their own machine.
       const fitting=task.kind==='install' && task.index>0;
       if(view.firstShift && task.id==='rack' && jobs.get(fitting?round?.id:task.job)?.type==='finals') {
-        if(task.index===aisleRack) return spot;
+        if(task.index>=aisleRack) return spot;
         // Work from the aisle beside the end cabinet, clear of the monitors.
         if(task.index===5) return [111,63];
         if(task.index===0 && task.kind==='tournament' && view.machines.rack>=6) return [141,69];
         // Approach the last cabinet from the aisle, facing right. Standing
         // on its far side would put the clipboard on the first customer.
-        if(task.index===rightmostRack) return view.machines.rack>aisleRack?[219,93]:[spot[0]+13,spot[1]+41];
+        if(task.index===rightmostRack) {
+          if(view.machines.rack>innerRack) return [219,69];
+          return view.machines.rack>aisleRack?[219,93]:[spot[0]+13,spot[1]+41];
+        }
         spot[0]+=footprints.rack[0]/2;
         // Stand beside the bays during a check so the clipboard clears the scan.
         if(task.kind==='tournament' || fitting) spot[0]+=task.index>0?24:18;
@@ -1994,21 +2015,34 @@
       const last=fullRow?Math.min(view.machines.rack-1,rightmostRack):0;
       // The paired route finishes with racks 4–5. The earlier route finishes
       // with racks 3–5, even when rack 6 was installed partway through.
-      const lastCrossing=round?.paired?6:4;
+      const lastCrossing=round?.paired?round.route.length-3:4;
       const firstAfter=round?.paired?3:2;
       const finishing=fullRow && round.leg>lastCrossing && task.index>=firstAfter;
       // When a worker is already fitting the last rack, give the earlier
       // cabinets priority before doubling back to check the new one.
       const end=finishing && task.index<last && rackInstaller(last)?last-1:last;
-      const hop=check+(still?0:1);
+      const eight=fullRow && round.route===eightChecks;
+      const hop=check+(still ? 0 : eight ? .8 : 1);
+      const inAisle=eight && task.id==='rack' && task.index>=aisleRack;
+      const across=check+(still?0:.9);
       let budget=travel;
-      if(fullRow && round.leg===lastCrossing) {
-        // Rack seven is closer to the last pair than the first tower bank.
+      if(inAisle) {
+        // Allow 2.1s to return to the wall and 0.8s along it, plus
+        // 0.9s to cross the aisle if both cabinets still need a visit.
+        budget-=hop+check+(still?0:2.1);
+        if(task.index===aisleRack) budget-=across;
+      } else if(fullRow && round.leg===lastCrossing) {
+        // Returning from a tower takes longer than returning from a rack.
         const crossing=task.id==='tower'?4.5:task.index===aisleRack?3:2;
         budget-=check+(still?0:crossing)+(last-firstAfter)*hop;
       }
       if(finishing) budget-=(end-task.index)*hop;
       while(!canReach(task,budget)) {
+        if(inAisle && task.index===aisleRack && !rackInstaller(innerRack)) {
+          task={...task,index:innerRack};
+          budget+=across;
+          continue;
+        }
         if(!finishing || task.index>=end) {
           // An unreachable detour must not erase the task the actor is doing.
           return task.kind!=='tournament' && begin(actor,now,still);
@@ -2016,7 +2050,7 @@
         task={...task,index:task.index+1};
         budget+=hop;
       }
-      if(finishing && task!==visit) { round.rack=task.index; visit=task; }
+      if(fullRow && task!==visit) { round.rack=task.index; visit=task; }
       actor.task=task;
       // Preparation can end at exactly the first inspection spot.
       if(still || (task.kind==='tournament' && actor.length<1)) {
@@ -2300,10 +2334,7 @@
     }
     const groups=new Map();
     // Keep a stable paint order and update only the equipment count that changed.
-    const order=Object.keys(slots).sort((a,b)=>{
-      const [,ya]=floorPoint(...slots[a][0].slice(0,2)),[,yb]=floorPoint(...slots[b][0].slice(0,2));
-      return ya-yb;
-    });
+    const order=Object.keys(slots);
     for(const id of order){
       const node=create('g',{'data-model':id});
       things.append(node);
@@ -2605,11 +2636,19 @@
         for(const box of g.boxes) if((pose.u>=box.u+box.w || pose.v>=box.v+box.d) && overlaps(body,box.screen)) after=g.node;
       }
       walker.y=floorPoint(pose.u,pose.v)[1];
+      // The back row and aisle share one rack group. A worker at the
+      // wall belongs between the rows, with their feet behind the cabinets.
+      const racks=groups.get('rack');
+      if(after===racks.node && racks.sprites[aisleRack] &&
+        pose.v<basementRacks[innerRack][1] && pose.u<basementRacks[innerRack][0]) {
+        after=racks.sprites[rightmostRack];
+      }
       let ref=after?after.nextSibling:things.firstChild;
       while(ref && ref.classList.contains('doll-walker') && (ref===walker.node || walkerY(ref)<walker.y)) ref=ref.nextSibling;
       if(walker.after===after && walker.node.nextSibling===ref) return;
       walker.after=after;
-      things.insertBefore(walker.node,ref);
+      if(after===racks.sprites[rightmostRack]) racks.node.insertBefore(walker.node,ref);
+      else things.insertBefore(walker.node,ref);
     }
     const walkerY=node=>walkers.get(node.dataset.walker)?.y??0;
     // A waiting customer's button covers them from the feet up.
@@ -3100,6 +3139,13 @@
       }
       if(changed || doorChanged) background(state.location);
       if(locationChanged){
+        // The basement cooler sits behind bank B. Other rooms keep the
+        // original paint order. Workers use this same order for occlusion.
+        const depthOf=id=>floorPoint(...roomSlots(id,state.location)[0].slice(0,2))[1];
+        order.sort((a,b)=>depthOf(a)-depthOf(b));
+        for(const id of order) things.append(groups.get(id).node);
+        // Rebuild the cooler at its new coordinates even if the count holds.
+        groups.get('liquid').sprites.pop()?.remove();
         if(league>=0) {
           cat.innerHTML=sleepingCat();
           svg.insertBefore(cat,things);
@@ -3193,8 +3239,10 @@
             drops--;
           }
           socket.append(unit);
-          // Keep inventory indices stable, but draw the leftmost rack behind rack one.
+          // Keep inventory indices stable. The left end of each row
+          // paints first so the next cabinet's lights stay visible.
           if(id==='rack' && g.sprites.length===5) g.node.prepend(socket);
+          else if(id==='rack' && g.sprites.length===innerRack) g.node.insertBefore(socket,g.sprites[aisleRack]);
           else (onShelf?upperShelf:g.node).append(socket);
           g.sprites.push(socket);
         }
@@ -3283,7 +3331,8 @@
             return count+' Desktop Towers'+(count>drawn?', '+drawn+' shown':'')+' in '+bankLabel;
           }
           if(id==='rack' && state.location==='basement' && count>=3) {
-            if(count>aisleRack) return count+' Rack Servers, '+(count>basementRacks.length?'seven shown, ':'')+'six along the wall and one freestanding';
+            if(count>aisleRack) return count+' Rack Servers, '+(count>basementRacks.length?'eight shown, ':'')
+              +'six along the wall and '+(count>innerRack?'two':'one')+' freestanding';
             const number=['three','four','five','six'][count-3];
             return count+' Rack Servers, '+number+' in a row';
           }
