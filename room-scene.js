@@ -1277,19 +1277,22 @@
     laptop:[[58,185,37],[89,185,37],[118,185,37]],tower:[[160,205],[182,205]],fan:[[27,253],[55,253]],
   };
   const basementLaptops=[...slots.laptop,[149,184,37],[151,153,37]];
-  // The sixth cabinet fits just inside the left end of the back wall. Leave
-  // the other five in place and keep the right-hand customer aisle open.
-  const basementRacks=[...slots.rack,[153,27],[190,27],[227,27],[25,4]];
-  const rightmostRack=4; // Zero-based. The sixth purchase extends the row to the left.
-  // A full row reads left to right as 6, 1, 2, 3, 4, 5. Check a pair after
-  // each bank crossing. Start times are seconds of the 60s Finals clock.
+  // Cabinet six extends the back row to the left. Cabinet seven stands
+  // beside the cooler on the right, clear of the customer queue.
+  const basementRacks=[...slots.rack,[153,27],[190,27],[227,27],[25,4],[301,138]];
+  const basementLiquid=[[247,141]]; // Keep a service aisle beside the freestanding rack.
+  const rightmostRack=4; // Right end of the wall, zero-based.
+  const aisleRack=6; // The seventh purchase.
+  // The wall reads left to right as 6, 1, 2, 3, 4, 5. Visit a pair after
+  // each crossing. The seventh cabinet takes the repeat trip to bank A.
   const pairedChecks=[
     {at:0,bank:0},   {at:8.5,rack:5}, {at:17,rack:0},
     {at:21,bank:1},  {at:29,rack:1},  {at:37,rack:2},
-    {at:41,bank:0},  {at:48.5,rack:3},{at:55.8,rack:4},
+    {at:41,bank:0,extraRack:aisleRack}, {at:48.5,rack:3},{at:55.8,rack:4},
   ];
   function roomSlots(id,location) {
     if(id==='rack' && location==='basement') return basementRacks;
+    if(id==='liquid' && location==='basement') return basementLiquid;
     return id==='laptop' && location==='basement'?basementLaptops:slots[id];
   }
   // The first-shift expansion doubles the workbench vertically. Both rows share
@@ -1557,6 +1560,8 @@
   // rotor accent (painted above the picture) never covers them.
   function serviceSpot(id,index,bankCount=0,location='basement') {
     const [u,v,w,d]=serviceFootprint(id,index,bankCount,location);
+    if(location==='basement' && id==='rack' && index===aisleRack) return [303,195];
+    if(location==='basement' && id==='liquid') return [u+w+12,v+d+7];
     if(id==='ac') return [u+44,v+48];
     if(id==='laptop') {
       if(location==='basement' && index>=slots.laptop.length) return [u+w+11,v+d/2];
@@ -1693,18 +1698,20 @@
       if(job.phase!=='running') { round=null; return; }
       if(job.type==='finals' && view.machines.rack>0) {
         const elapsed=job.progress*60;
-        const six=view.machines.rack>=basementRacks.length;
+        const six=view.machines.rack>=6;
         if(round?.id!==job.id || (round.paired && !six)) round={id:job.id,paired:six};
         if(six && elapsed<pairedChecks[1].at) round.paired=true;
         if(six && round.paired) {
           let leg=0;
           while(leg+1<pairedChecks.length && elapsed>=pairedChecks[leg+1].at) leg++;
-          const stop=pairedChecks[leg], rack=stop.rack!=null;
-          if(round.leg!==leg) round.rack=stop.rack;
+          const stop=pairedChecks[leg];
+          const rack=stop.extraRack!=null && view.machines.rack>stop.extraRack ? stop.extraRack : stop.rack;
+          // The player can buy the aisle cabinet during the return crossing.
+          if(round.leg!==leg || stop.extraRack!=null) round.rack=rack;
           round.leg=leg;
-          if(rack && rackInstaller(round.rack)?.role==='manager') return;
-          visit={kind:'tournament',job:job.id,id:rack?'rack':'tower',
-            index:rack?round.rack:Math.min(stop.bank,banks-1),side:'full'};
+          if(rack!=null && rackInstaller(round.rack)?.role==='manager') return;
+          visit={kind:'tournament',job:job.id,id:rack!=null?'rack':'tower',
+            index:rack!=null?round.rack:Math.min(stop.bank,banks-1),side:'full'};
           return;
         }
         // A late purchase must not rewind the pairs already in progress.
@@ -1875,6 +1882,11 @@
         baked.push(...benchLeaves.slice(0,benchLeafCount(location,counts.laptop)));
         if(view.plant) baked.push(decorPlant);
         else if(location==='office') baked.push(officePlant);
+        // Approach the aisle rack along the same path even if a new Liquid
+        // Loop is installed while the Sysadmin is crossing the floor.
+        if(location==='basement' && counts.rack>aisleRack && !counts.liquid && key==='sysadmin') {
+          solid.push([...basementLiquid[0],...footprints.liquid]);
+        }
         for(const [id,n] of Object.entries(counts)) {
           if(!(n>0) || !equipmentHeight[id]) continue;
           if(id==='tower' && view.towerBankCount){
@@ -1918,18 +1930,23 @@
       return (counts[task.id]||0)>task.index;
     }
     function target(task) {
-      if(task.kind==='greet' || task.kind==='collect') return customerSpots[location].reception;
+      if(task.kind==='greet' || task.kind==='collect') {
+        // The new cabinet hides the old reception spot. Meet customers to its right.
+        if(location==='basement' && counts.rack>aisleRack) return [321,117];
+        return customerSpots[location].reception;
+      }
       const spot=serviceSpot(task.id,task.index,view.towerBankCount,location);
       // A new rack's default install spot overlaps the previous rack's
       // inspection spot. Keep each worker beside their own machine.
       const fitting=task.kind==='install' && task.index>0;
       if(view.firstShift && task.id==='rack' && jobs.get(fitting?round?.id:task.job)?.type==='finals') {
+        if(task.index===aisleRack) return spot;
         // Work from the aisle beside the end cabinet, clear of the monitors.
         if(task.index===5) return [111,63];
         if(task.index===0 && task.kind==='tournament' && view.machines.rack>=6) return [141,69];
         // Approach the last cabinet from the aisle, facing right. Standing
         // on its far side would put the clipboard on the first customer.
-        if(task.index===4) return [spot[0]+13,spot[1]+41];
+        if(task.index===rightmostRack) return view.machines.rack>aisleRack?[219,93]:[spot[0]+13,spot[1]+41];
         spot[0]+=footprints.rack[0]/2;
         // Stand beside the bays during a check so the clipboard clears the scan.
         if(task.kind==='tournament' || fitting) spot[0]+=task.index>0?24:18;
@@ -1986,7 +2003,8 @@
       const hop=check+(still?0:1);
       let budget=travel;
       if(fullRow && round.leg===lastCrossing) {
-        const crossing=task.id==='rack'?2:4.5;
+        // Rack seven is closer to the last pair than the first tower bank.
+        const crossing=task.id==='tower'?4.5:task.index===aisleRack?3:2;
         budget-=check+(still?0:crossing)+(last-firstAfter)*hop;
       }
       if(finishing) budget-=(end-task.index)*hop;
@@ -3265,8 +3283,9 @@
             return count+' Desktop Towers'+(count>drawn?', '+drawn+' shown':'')+' in '+bankLabel;
           }
           if(id==='rack' && state.location==='basement' && count>=3) {
-            const number=['three','four','five','six'][Math.min(count,basementRacks.length)-3];
-            return count+' Rack Servers, '+number+(count>basementRacks.length?' shown':'')+' in a row';
+            if(count>aisleRack) return count+' Rack Servers, '+(count>basementRacks.length?'seven shown, ':'')+'six along the wall and one freestanding';
+            const number=['three','four','five','six'][count-3];
+            return count+' Rack Servers, '+number+' in a row';
           }
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
