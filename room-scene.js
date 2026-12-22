@@ -129,7 +129,7 @@
       +rect(7,6,11,14,'#eee3a7')+rect(9,5,4,2,'#c6896c')
       +traced('M28 5v10l-3 2M38 7v12l3 2','none','#657c7b',2.7)+rect(2,29,46,3,'#866458');
   }
-  function tournamentFlyer() {
+  function tournamentFlyer(height) {
     // A small notice board is clamped to the tower-side end of the existing workbench.
     const ink='#3e3352', paper='#fff0c7', accent='#9a4565';
     const poster=traced('M1 1h58v41l-7 7H1Z','#53445455','none')
@@ -141,9 +141,9 @@
       +traced('M18 25h7m-3.5-3.5v7','none',paper,2.2)
       +ellipse(39,23,1.9,1.9,'#efac74')+ellipse(35.5,26.5,1.9,1.9,paper)
       +rect(12,40,34,1.4,accent)+ellipse(29,3,2,2,'#8b5260')+ellipse(28.5,2.4,.8,.8,'#d5adb1');
-    const stand=block(143,179,37,3,3,29,metal)+block(143,202,37,3,3,29,metal)
-      +face('side',147,213,108,rect(0,0,60,50,'#766258',1));
-    return '<g data-customer-flyer="lan">'+stand+face('side',148,212,107,poster)+'</g>';
+    const stand=block(143,179,height,3,3,29,metal)+block(143,202,height,3,3,29,metal)
+      +face('side',147,213,height+71,rect(0,0,60,50,'#766258',1));
+    return '<g data-customer-flyer="lan">'+stand+face('side',148,212,height+70,poster)+'</g>';
   }
   function lamp(u,v,h,pendant) {
     let shape=line(0,-h,0,-9,'#5a5158',2.4)+ellipse(0,1,29,29,'url(#room-bulb-glow)');
@@ -151,8 +151,107 @@
     shape+=rect(-3,-10,6,8,'#685e60',1)+ellipse(0,0,4.5,6,'#ffe5a3')+ellipse(-1,-1,1.7,3,'#fff5cf');
     return at(shape,u,v,wallHeight-h);
   }
-  function basement() {
-    let art=face('side',0,265,124,windowFrame(73,24,'#50596c')+rect(2,3,31,17,'#81919c')+rect(37,3,32,17,'#748596')+line(6,16,17,7,'#a9b7bd',2)+line(40,15,49,7,'#adbec3',1.5)+rect(34,0,3,24,'#463f4c'))
+  // Night lighting lives in the cached scenery, not a filter on the room. The
+  // sprites and the interactive decor still share the original floor projection.
+  function nightShell() {
+    const halo=(id,color)=>'<radialGradient id="'+id+'"><stop stop-color="'+color+'"/><stop offset="1" stop-color="'+color+'" stop-opacity="0"/></radialGradient>';
+    const glow=(id,color,shadow)=>'<linearGradient id="'+id+'" x2="0" y2="1"><stop stop-color="'+color+'"/><stop offset="1" stop-color="'+shadow+'"/></linearGradient>';
+    let art='<defs>'+halo('gold','#ffb050')+halo('ice','#55dae7')+halo('orchid','#ec67d8')
+      +glow('sky','#342f85','#f494af')+glow('brick','#58406c','#292447')
+      +glow('paint','#8e506d','#45305b')+glow('fascia','#4f3658','#211832')
+      +'<radialGradient id="lamplight" cx=".35" cy=".38" r=".69"><stop stop-color="#ffc061" stop-opacity=".63"/>'
+      +'<stop offset=".63" stop-color="#cf6553" stop-opacity=".11"/><stop offset="1" stop-color="#301f57" stop-opacity=".66"/></radialGradient></defs>'
+      +block(-5,-5,-17,width+10,depth+10,16,['#251e40','url(#fascia)','#251e3c'])
+      +tile(0,0,width,depth,0,'#48263d');
+    // Staggered varnished planks with a catchlight on the leading edge.
+    const colors=['#ae5d55','#c27655','#ab5353','#be6952','#a05651'];
+    for(let j=0;j<13;j++) {
+      const v=j*22;
+      for(let u=-((j*47)%108);u<width;u+=108){
+        const x=Math.max(u,0),w=Math.min(u+108,width)-x;
+        art+=tile(x,v,w-1,21,0,colors[(u+216+j*3)%5])+tile(x,v,w-1,1,.1,'#ffd28966');
+        if(w>45) art+=tile(x+w*.3,v+7,w*.45,.9,.1,'#4f203638')+tile(x+9,v+17,w*.27,1,.1,'#ffc28c45');
+      }
+    }
+    art+=tile(0,0,width,depth,.2,'url(#lamplight)')+tile(0,0,width,13,.3,'#170f354d')+tile(0,0,14,depth,.3,'#2615394d')
+      +block(-7,-7,0,7,depth+7,wallHeight,['#be779c','#362851','url(#paint)'])
+      +block(0,-7,0,width,7,wallHeight,['#9975c3','url(#brick)','#302345']);
+    let bricks='';
+    for(let j=0;j<7;j++) {
+      bricks+=rect(0,19+j*20,width,1.6,'#251c425e');
+      for(let x=j%2?14:38;x<width;x+=48) bricks+=rect(x,j*20,1.5,20,'#1c133c59');
+    }
+    art+=face('front',0,0,wallHeight,bricks+rect(0,0,183,148,'url(#lamplight)'))
+      +face('side',0,depth,wallHeight,range(14,i=>rect(6+i*20,0,1.4,148,'#3b204441'))+rect(0,0,170,146,'url(#ice)'))
+      +block(-4,-4,wallHeight,8,depth+5,6,['#fcbb8b','#44335a','#ad5c5e'])
+      +block(4,-4,wallHeight,width-4,8,6,['#e6a78c','#814564','#463159'])
+      +block(0,0,0,5,depth,9,['#c27368','#372953','#613554'])+block(5,0,0,width-5,5,9,['#aa6874','#452b4b','#312443'])
+      +block(1,1,0,6,6,147,['#be779c','#71405b','#40274c']);
+    return art;
+  }
+
+  function nightWindow() {
+    const scene=rect(-5,-6,97,55,'#271a38',3)+rect(-2,-2,91,47,'#b8acf4',2)+rect(0,0,87,43,'url(#sky)')
+      +ellipse(63,14,9,9,'#ffedbb')+ellipse(67,11,7,7,'#7663b0')
+      +range(13,i=>ellipse(3+(i*37)%80,3+(i*13)%19,i%3?.85:1.5,1,'#fffdea'))
+      +traced('M0 28L12 19L24 29L46 20L62 33L78 23L87 27V43H0Z','#524080','none')
+      +traced('M0 37L14 29L29 33L55 28L72 35L87 32V43H0Z','#312558','none')
+      +range(6,i=>rect(6+i*13,36+i%2,3,3,'#ffc670'))
+      +rect(41,0,4,43,'#2a2752')+rect(41,0,1.3,43,'#85b1ff')+rect(-4,43,95,6,'#342447',1);
+    return face('side',0,272,128,scene)+block(0,183,79,11,95,4,['#a980bd','#583252','#603f64'])
+      +tile(17,218,98,28,.5,'#ffd6bc33')+tile(16,251,96,22,.5,'#ffe3cd29');
+  }
+
+  function lights() {
+    let string=traced('M0 0Q81 32 150 0Q231 30 319 0','none','#2a1536',2.6);
+    for(const [x,y] of [[13,5],[40,11],[70,16],[99,15],[125,9],[151,0],[179,8],[209,14],[238,15],[268,13],[298,7]]){
+      string+=line(x,y,x,y+5,'#2b203a',3.6)+ellipse(x,y+8,17,18,'url(#gold)')
+        +ellipse(x,y+8,3.9,4.9,'#ffb834')+ellipse(x,y+8,3,4,'#fff5c9');
+    }
+    const pendant=line(0,-40,0,-8,'#251d3f',3.4)+rect(-5,-15,10,9,'#312749',2)
+      +traced('M-16 0Q-11 -18 0 -12Q13 -16 16 0Z','#426d76','#211c38',1.8)
+      +ellipse(0,5,38,39,'url(#gold)')+ellipse(0,0,16,4,'#ffcb64')+ellipse(0,3,6,6,'#fff8c2');
+    return face('front',7,0,144,string)+at(pendant,36,65,109);
+  }
+
+  // A paid match changes the wall on the next render, including older saves.
+  function leagueLevel(playtest,location,history) {
+    if(playtest!=='first-shift' || location!=='basement') return -1;
+    return history?.finals?.completed?3:history?.qualifier?.completed?2:history?.lan?.completed?1:0;
+  }
+
+  // The sign is earned in three steps. Plain vector lettering survives the
+  // offline PNG export without a network font or an external SVG dependency.
+  function leagueSign(level) {
+    const lit=level>=2, champion=level===3, gold=champion?'#ffe15f':'#ffae49';
+    const cup='M14 11h22q0 21-11 21T14 11ZM14 14H7q0 11 10 11M36 14h7q0 11-10 11M25 32v7m-8 0h16';
+    const star='M0 -9l3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z';
+    let panel=ellipse(85,24,106,55,champion?'url(#gold)':lit?'url(#ice)':'url(#orchid)')
+      +rect(-3,1,178,55,'#221730',7)+rect(-3,-3,178,54,champion?gold:lit?'#62ffed':'#de89b5',7)
+      +rect(0,0,172,48,'#291e46',5)+rect(3,3,166,42,'#3a2a5f',4)
+      +traced(cup,lit?gold:'none',lit?'#fff3ab':'#a67899',3.4)
+      +printInk('LEAGUE',51,15,3.25,champion?'#fffac7':lit?'#77fff4':'#ffc7e9');
+    if(champion) panel+=group(traced(star,gold,'#fff7ba',2),'translate(165 -3) scale(1.55)');
+    return '<g data-league-sign="'+level+'">'+face('front',31,0,105,panel)+'</g>';
+  }
+
+  function nightWall(level,decor) {
+    const board=level ? leagueSign(level) : face('front',65,0,104,pegboard()
+      +rect(55,-3,60,39,'#33233e',2)+rect(58,0,54,33,'#284963',1)
+      +traced('M63 23l10-9 8 5 11-11 8 6 7-9M99 5h8v7','none','#7cf5d1',2.5)
+      +rect(71,26,16,10,'#ffb64c')+rect(90,23,12,14,'#fb8464'));
+    const shelf=block(226,0,101,60,12,4,wood)
+      +block(229,2,105,8,8,15,['#ffdc81','#ee7b5a','#963b52'])
+      +block(237,2,105,5,8,18,['#f5cf90','#efbd65','#c07a5f'])
+      +at(plant(0,0,.84),271,7,105)
+      +face('front',239,0,94,traced('M34 -3Q37 35 16 31M30 5q-6 6-10 1M33 15q6 6 12 0','none','#408b88',3)
+        +range(6,i=>ellipse(21+(i*17)%24,-4+i*7,4,5,i%2?'#60c19b':'#3d9086')));
+    return (decor.window?face('side',0,265,124,windowFrame(73,24,'#443362')):nightWindow())
+      +board+shelf+lights();
+  }
+
+  function basement(customers,level=-1,decor={}) {
+    let art=level>=0?nightWall(level,decor):face('side',0,265,124,windowFrame(73,24,'#50596c')+rect(2,3,31,17,'#81919c')+rect(37,3,32,17,'#748596')+line(6,16,17,7,'#a9b7bd',2)+line(40,15,49,7,'#adbec3',1.5)+rect(34,0,3,24,'#463f4c'))
       +face('side',0,150,87,traced('M0 3H61Q67 3 67 10V46','none','#625e66',5)+traced('M0 2H61Q67 2 67 9V46','none','#a6a099',2)+rect(58,40,18,24,'#66616b',1)+rect(60,42,14,19,'#999394')+line(63,53,71,53,'#5f5d66',2))
       +face('front',68,0,107,pegboard())
       +face('front',130,0,125,traced('M0 0H172V45','none','#695a65',4)+traced('M0 0H172V45','none','#b79c91',1.5))
@@ -173,6 +272,7 @@
       traced('M-14 -46q14 6 28 0M-14 -12q14 6 28 0','none','#a69c87',1)+
       rect(-7,-35,9,9,'#bf9d74',1)+rect(-5,-33,5,2,'#f2d4a0')+ellipse(8,-17,2.1,2.1,'#a97668'),
       297,17,1);
+    if(level>=0) return art; // The night wall already carries its own string lights.
     let bulbs=traced('M0 0Q85 25 164 6Q211 23 288 8','none','#6f5c60',1.4);
     for(const [x,y] of [[21,5],[53,10],[85,12],[118,12],[150,8],[183,11],[215,14],[247,13],[279,9]]) {
       bulbs+=line(x,y,x,y+2.4,'#685158',1.1)+ellipse(x,y+4,5.5,5.5,'url(#room-bulb-glow)')+ellipse(x,y+4,1.55,2,'#ffe2a0');
@@ -520,6 +620,8 @@
     science: {colors:['#79afc6','#d29a76','#5a4036','#5d6f8e'],item:'tube',kid:true},
     bakery:  {colors:['#d98a86','#c98f6c','#3f3331','#7d6764'],item:'cake',apron:'#f4ece0'},
     lan:     {colors:['#7a68a3','#e0b18f','#2f2b33','#3e3f52'],item:'drink',headset:true},
+    qualifier:{colors:['#478e9c','#cc8d77','#34305a','#35274b'],item:'tablet',headset:true},
+    finals:  {colors:['#edac52','#cc8d77','#34305a','#35274b'],item:'tablet',headset:true},
     wedding: {colors:['#56606f','#b67c5c','#2b2422','#2f3640'],item:'camera'},
     archive: {colors:['#8c6f84','#efc3a0','#6a4a3a','#4a4250'],item:'files',tie:'#5d6f8e'},
     crunch:  {colors:['#c46a5a','#d5a07e','#2f2a2a','#43495a'],item:'laptop',hood:true},
@@ -566,6 +668,7 @@
   const contractArt={
     photos:{color:'#c98f3a',glyph:'laptop'}, science:{color:'#4f8fb0',glyph:'tower'}, bakery:{color:'#c95f6b',glyph:'cake'},
     lan:{color:'#7a62b8',glyph:'fan'}, wedding:{color:'#5a7596',glyph:'rack'}, archive:{color:'#9a7550',glyph:'box'},
+    qualifier:{color:'#238c92',glyph:'tower'}, finals:{color:'#b66829',glyph:'rack'},
     crunch:{color:'#c2573f',glyph:'gpu'}, lab:{color:'#3f9488',glyph:'liquid'}, training:{color:'#cf8236',glyph:'cluster'},
     quarter:{color:'#3f5f86',glyph:'mainframe'},
   };
@@ -1046,10 +1149,33 @@
   function benchLeafCount(location,laptops=0) {
     return location==='basement'?Math.max(0,Math.min(laptops-slots.laptop.length,benchLeaves.length)):0;
   }
-  function studio(loc, decor, customers=false, cafeFlyer=false, leafCount=0){
+  function nightRug(){
+    let rug=tile(43,144,145,117,.4,'#422340')+tile(45,143,141,115,.5,'#f3a45e')+tile(48,146,135,109,.6,'#6f3154')
+      +tile(53,151,125,99,.65,'#462554');
+    for(let i=0;i<9;i++) {
+      const u=51+15*i;
+      rug+=tile(u,253,9,2,.7,'#e5746f')+tile(u,258,4,4,.7,'#e6a774');
+    }
+    return rug+at(ellipse(0,0,106,50,'url(#ice)'),118,186,10);
+  }
+
+  function sleepingCat() {
+    // A folded towel on the washer keeps the cat visible behind both tower banks.
+    const fur='#e88346', outline='#773f4a';
+    return at(ellipse(0,2,17,5,'#36142d78')
+      +traced('M-13 1q-4-14 11-13Q15-12 15 0Q4 8-13 1Z',fur,outline,1.5)
+      +traced('M0 -11l-2 4M5 -10l-2 4','none','#ae4e32',2.2)
+      +traced('M-15 -6l-1-9 5 4 6-1 5-3-1 9Q-1 3-9 2Q-18 2-15-6Z','#ffa657',outline,1.5)
+      +ellipse(-8,-2,5,3,'#ffe2bc')+traced('M-13-5q1 2 3 0M-6-5q1 2 3 0','none','#492332',1.3)
+      +traced('M13-3Q21 2 16 9t4 8','none',outline,6)+traced('M13-3Q21 2 16 9t4 8','none',fur,4),
+      20,193,48,1.14);
+  }
+
+  function studio(loc, decor, customers=false, flyerHeight=0, leafCount=0,league=-1){
     const {draw, rug} = studios[loc];
     const fittings = roomFittings[loc];
-    let art = shell(loc) + draw(customers);
+    const night=league>=0;
+    let art = night ? nightShell()+basement(customers,league,decor) : shell(loc)+draw(customers);
     if (customers && customerSpots[loc]) art += entrance(loc);
     if (decor.window) art += decorLayer(loc,'window',decor.window,landscape(loc,decor.window));
     if (decor.poster) art += decorLayer(loc,'poster',decor.poster,posterAt(loc,decor.poster));
@@ -1059,7 +1185,7 @@
     }
     if (decor.lamp) art += decorLayer(loc,'lamp',decor.lamp,lightAt(loc,decor.lamp));
     // Cable trays, a low-pile rug and a workbench give a fresh room a place to begin.
-    art+=decor.rug ? decorLayer(loc,'rug',decor.rug,floorTextile(decor.rug)) : tile(47,145,136,112,.6,rug[0])+tile(50,148,130,2,.7,rug[1])+tile(50,251,130,2,.7,rug[1])
+    art+=decor.rug ? decorLayer(loc,'rug',decor.rug,floorTextile(decor.rug)) : night ? nightRug() : tile(47,145,136,112,.6,rug[0])+tile(50,148,130,2,.7,rug[1])+tile(50,251,130,2,.7,rug[1])
       +tile(50,149,2,102,.7,rug[1])+tile(178,149,2,102,.7,rug[1]);
     art+=ground(76,162,76,42,1.2,2.1,'#594f58')+ground(76,42,166,42,1.2,2.1,'#594f58')+ground(166,42,166,7,1.2,2.1,'#594f58')
       +bench(54,174,94,40,33)+carton(64,182,0,19,14,15)
@@ -1068,11 +1194,12 @@
     for (const [u,v,w,d,top] of benchLeaves.slice(0,leafCount).reverse()) {
       art+=bench(u,v,w,d,top-4);
     }
-    if (cafeFlyer) art += tournamentFlyer();
+    if (flyerHeight) art += tournamentFlyer(flyerHeight);
     if(loc==='basement')art+=carton(275,210,0,29,30,21)+carton(277,213,21,20,21,15)+carton(296,243,0,16,17,12);
     else if(loc==='warehouse')art+=carton(277,219,0,29,25,20)+carton(276,244,0,20,17,19);
     else if(loc==='office' && !decor.plant)art+=plant(295,234,1.3);
     else if(loc==='mall')art+=carton(294,239,0,18,19,12);
+    if(night) art+=sleepingCat();
     if (decor.plant) art+=decorLayer(loc,'plant',decor.plant,at(ellipse(1,1,13,4,'#352a3d35')+propArt[decor.plant](),301,265,0,1.04));
     return art;
   }
@@ -1784,7 +1911,7 @@
       (kind==='led'?circuit:frame).append(node);
       return node;
     }
-    let signLight, customersOn=false, cafeFlyer=false, leafCount=0;
+    let signLight, customersOn=false, flyerHeight=0, leafCount=0, league=-1;
     let lastLocation='',lastStage=-1;
     let equipped={}, decorKey='', editing=false, selectedSlot=null;
     const markers = new Map();
@@ -1793,9 +1920,9 @@
       let cached=backgrounds.get(loc);
       // Retain one image per location, even after many previews. The image is
       // rasterized once, below the equipment and outside its live update loop.
-      const key=decorKey+(customersOn?'|door':'')+(cafeFlyer?'|cafe-flyer':'')+'|leaves:'+leafCount;
+      const key=decorKey+(customersOn?'|door':'')+'|flyer:'+flyerHeight+'|leaves:'+leafCount+'|league:'+league;
       if (!cached || cached.key!==key) {
-        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,cafeFlyer,leafCount)+'</svg>';
+        const image='<svg xmlns="'+svgNS+'" viewBox="-263 -174 587 463">'+defs(false)+studio(loc,equipped,customersOn,flyerHeight,leafCount,league)+'</svg>';
         cached={key,src:'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(image)};
         backgrounds.set(loc,cached);
       }
@@ -2202,7 +2329,6 @@
     // Tags change on game ticks, never in an animation frame.
     const tags=new Map(), tagGroups=new Map();
     const phaseRank={paused:0,prep:1,running:2};
-    const towerTagOffset=123;
     function tagPoint(id) {
       const [u,v,z=0]=slots[id][0], [w,d]=footprints[id]||[12,8];
       const top=id==='laptop' && upperShelf?shelfTop:z;
@@ -2211,7 +2337,12 @@
       // add around buttons on small screens.
       if(id==='tower' && playtest==='first-shift' && lastLocation==='basement') {
         const [x,y]=floorPoint(u+w,v,towers.banks.length?64:33);
-        return [x+towerTagOffset,y-8,true];
+        return [x+123,y-8,123];
+      }
+      // Keep the new trophy visible throughout the Finals.
+      if(id==='rack' && league>0) {
+        const [x,y]=floorPoint(u+w,v,4);
+        return [x+55,y-8,55];
       }
       return floorPoint(u+w/2,v+d/2,top+(equipmentHeight[id]||14)+9);
     }
@@ -2293,13 +2424,13 @@
           tagGroups.set(anchor,group);
         }
         // Keep a running job and its touch target above a newly installed shelf.
-        const [x,y,beside]=tagPoint(anchor);
+        const [x,y,offset]=tagPoint(anchor);
         if(group.x!==x || group.y!==y) {
           group.x=x; group.y=y;
           group.node.setAttribute('transform','translate('+x+' '+y+')');
           group.leader?.remove();
-          if(beside) {
-            group.leader=create('path',{d:'M0 -2v10h-'+towerTagOffset,fill:'none',stroke:'#614751','stroke-width':1.5});
+          if(offset) {
+            group.leader=create('path',{d:'M0 -2v10h-'+offset,fill:'none',stroke:'#614751','stroke-width':1.5});
             group.node.prepend(group.leader);
           }
           group.hit.base={left:(100*(x+263)/587)+'%',top:(100*(y-14.5+174)/463)+'%'};
@@ -2470,8 +2601,12 @@
       const locationChanged=lastLocation!==state.location;
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
       const leaves=benchLeafCount(state.location,state.machines.laptop);
-      let changed=locationChanged || showFlyer!==cafeFlyer || leaves!==leafCount;
-      cafeFlyer=showFlyer;
+      const nextLeague=leagueLevel(playtest,state.location,state.customerHistory);
+      const laptopSlots=laptopLayout(state.location,state.machines.laptop,playtest,window.Economy.MILESTONES[0].count);
+      const nextHeight=showFlyer ? (laptopSlots===twoRows ? shelfTop : 37) : 0;
+      let changed=locationChanged || nextHeight!==flyerHeight || leaves!==leafCount || league!==nextLeague;
+      league=nextLeague;
+      flyerHeight=nextHeight;
       leafCount=leaves;
       const doorChanged=!!customers!==customersOn;
       if(doorChanged){
@@ -2508,8 +2643,7 @@
         const n=state.machines[id]??state.coolers[id]??state.staff[id]??0;
         const g=groups.get(id);
         const bankCount = id==='tower' ? towerBankCount : 0;
-        const marks=id==='laptop'?laptopLayout(state.location,n,playtest,window.Economy.MILESTONES[0].count)
-          :roomSlots(id,state.location);
+        const marks=id==='laptop'?laptopSlots:roomSlots(id,state.location);
         const wanted=Math.min(n,marks.length);
         const individualSlots = bankCount ? 0 : wanted;
         if(g.count===n && g.banks.length===bankCount && g.sprites.length===individualSlots) continue;
@@ -2644,14 +2778,15 @@
           }
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
-        if(cafeFlyer) contents.push('Tournament Night flyer from the Gaming café');
+        if(flyerHeight) contents.push('Tournament Night flyer from the Gaming café');
+        if(league>0) contents.push(league===3?'League sign with a championship star':league===2?'League sign with a glowing trophy':'League sign with an unlit trophy');
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
       }
     }
     return {render,setDecor,credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
   }
   // The floor planner and crew are exposed for the Node tests and tools/perf-staff.js.
-  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,roomSlots,laptopLayout,furniture,CREW,
+  window.RoomScene={mount,thumbnail,ticketStatus,crew:{createCrew,floorGrid,findPath,serviceSpot,slots,roomSlots,laptopLayout,leagueLevel,furniture,CREW,
     customerSpots,jobAnchor,visitorLooks,contractArt,footprints,equipmentHeight,floorPoint,workerRect,overlaps,unitBox}};
   if (typeof module === 'object' && module.exports) module.exports = window.RoomScene;
 })();

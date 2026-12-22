@@ -3378,6 +3378,7 @@
   // A room-side counter for the first shift. Only the short-lived receipt belongs
   // to the view. The same orders, inventory and cash are used by Customers and Shop.
   function createShiftDesk(accept, announce) {
+    document.querySelector('meta[name="theme-color"]').content = '#12132e';
     const milestone = E.MILESTONES[0].count;
     const cafe = E.CONTRACTS.find(def => def.id === 'lan').needs;
     const desk = make('section');
@@ -3387,12 +3388,49 @@
     const message = make('span'), tally = make('span');
     header.append(message, tally);
     const orders = make('div', 'shift-orders'), choices = make('div', 'shift-choices');
-    desk.append(header, orders, choices);
+    const goal = make('div'), leagueName = make('strong'), leagueStatus = make('b');
+    goal.id = 'league-goal';
+    const equipment = make('span'), cooling = make('span'), progress = make('i');
+    goal.append(shiftIcon('trophy', 'shift-medal'), leagueName, leagueStatus, equipment, cooling, progress);
+    const rematch = make('button', 'shift-return');
+    rematch.type = 'button';
+    rematch.hidden = true;
+    rematch.addEventListener('click', () => {
+      if (modalOpen() || !settleBeforePurchaseOrMove()) return;
+      const ticket = state.customers?.waiting.find(t => t.id === rematch.ticketId && t.cafeVisit === 2);
+      if (!ticket || !booking(ticket, E.stats(state)) || !accept(ticket)) return;
+      receipt = null;
+      render();
+      customerDesk.update(true);
+      save();
+    });
+    desk.append(goal, header, orders, choices, rematch);
     document.querySelector('.room-stage').after(desk);
     let receipt, shown = [];
     const seconds = n => Number.isFinite(n) ? Math.ceil(n) + 's' : 'Paused';
     function tell(text) {
       receipt = { text, until: performance.now() + 4500, customers: state.customers };
+    }
+
+    // Small illustrations for the counter, drawn in the same palette as the room.
+    function shiftIcon(id, cls) {
+      const icon = make('i', cls);
+      const art = {
+        trophy: '<path fill="#ff9b46" d="M12 6H3v6q0 10 11 10h12q11 0 11-10V6h-9v5h4q0 6-5 6H13q-5 0-5-6h4z"/>' +
+          '<path fill="#ffca4b" d="M10 5h20v9q0 9-8 11v5h6v6H12v-6h6v-5q-8-2-8-11z"/><path fill="#fff2a4" d="M8 3h24v5H8zm12 6 2 4 5 1-4 3 1 5-4-3-4 3 1-5-4-3 5-1z"/><path fill="#bc682e" d="M10 34h20v4H10z"/>',
+        tower: '<path fill="#7274ab" d="M6 7 16 2h17v31l-9 5H6z"/><path fill="#d6ddff" d="M6 7h18v31H6z"/><path fill="#f5f3ff" d="M6 7 16 2h17l-9 5z"/><path fill="#393962" d="M9 11h12v4H9zm0 6h12v2H9z"/><path fill="#664ac0" d="M9 25h12v9H9z"/><circle cx="15" cy="29.5" r="3" fill="#58ffd7"/><path stroke="#aaaef9" d="m27 21 4-2m-4 5 4-2m-4 5 4-2"/>',
+        rack: '<path fill="#6670ac" d="M5 6 13 2h22v31l-8 5H5z"/><path fill="#bebcfa" d="M5 6 13 2h22l-8 4z"/><path fill="#454375" d="M5 6h22v32H5z"/>' +
+          [9,16,23,30].map(y => '<g transform="translate(8 '+y+')"><path fill="#989bc9" d="M0 0h16v5H0z"/><path stroke="#2b3059" d="M2 2.5h7"/><circle fill="#64ffcb" cx="13" cy="2.5" r="1.7"/></g>').join(''),
+        laptop: '<path fill="#6a6297" d="M4 6h32v24H4z"/><path fill="#dce0ff" d="M4 5h32v23H4zM0 34l5-6h30l5 6v2H0z"/><path fill="#276d7b" d="M7 8h26v17H7z"/><path stroke="#86ffda" stroke-width="2.3" fill="none" d="m11 13 4 3-4 3m7 1h8"/><path fill="#868ac1" d="M9 29h22l3 3H6zM0 34h40v3H0z"/>',
+        fan: '<rect x="4" y="4" width="32" height="32" rx="6" fill="#acd9ff"/><circle cx="20" cy="20" r="14" fill="#35618d"/>' +
+          [0,90,180,270].map(a => '<path fill="#83f2fc" transform="rotate('+a+' 20 20)" d="M20 20Q7 10 18 8q8-1 2 12Z"/>').join('') +
+          '<circle cx="20" cy="20" r="3.5" fill="#f5fbff"/><path stroke="#7896ca" stroke-width="3" d="M8 37h6m12 0h6"/>',
+        ac: '<rect x="1" y="5" width="38" height="24" rx="4" fill="#b8d8ff"/><path fill="#f6f8ff" d="M3 7h34v9H3z"/><path fill="#315681" d="M5 19h30v7H5z"/><path stroke="#789ed6" d="M5 22h30"/><circle cx="31" cy="12" r="2" fill="#19c29e"/><path fill="none" stroke="#89ebff" stroke-width="2.4" stroke-linecap="round" d="M12 29q0 5-5 6m13-6v8m8-8q0 5 5 6"/>',
+        photos: '<path fill="#fbb15a" d="m2 11 24-9 10 25-24 10z"/><path fill="#fff5d9" d="M9 7h29v29H9z"/><path fill="#58b3df" d="M12 10h23v19H12z"/><circle cx="18" cy="16" r="4" fill="#ffe279"/><path fill="#256677" d="m12 26 6-6 5 4 6-9 6 8v6H12z"/>',
+      };
+      if (!art[id]) return UIIcons.paint(icon, id);
+      icon.innerHTML = '<svg class="ui-glyph" aria-hidden="true" viewBox="0 0 40 40">' + art[id] + '</svg>';
+      return icon;
     }
 
     function booking(ticket, st) {
@@ -3404,13 +3442,18 @@
       const detail = first ? 'Little Sibling · ' + seconds(q.prep) + ' setup' :
         ticket.siblingVisit === 2 ? 'Neighbour’s new photos' : q.def.customer;
       const duration = q.work / (q.share * st.fullMachineIncome) + q.prep + q.setupWait;
-      return { id: ticket.type, icon: q.def.icon, ticket, name, price: '+' + money(q.pay), detail,
+      return { id: ticket.type, icon: ticket.type === 'photos' ? 'photos' : q.def.icon, ticket, name, price: '+' + money(q.pay), detail,
         effect: first ? '' : 'Book job · ' + seconds(duration) };
     }
 
-    function expansion(id, st, jobs, heatLimit) {
-      const fan = id === 'fan', group = fan ? 'coolers' : 'machines';
-      const kind = fan ? 'cooler' : 'machine';
+    const heat = value => {
+      const limit = E.LEAGUE_CONTRACTS[0].needs.maxLoad;
+      // A 70.1% room still needs cooling, even if the HUD rounds it to 70%.
+      return (value > limit + 1e-9 && Math.round(value * 100) === limit * 100 ? '>70' : Math.round(value * 100)) + '%';
+    };
+    function expansion(id, st, jobs, heatLimit, league = false) {
+      const cooler = id === 'fan' || id === 'ac', group = cooler ? 'coolers' : 'machines';
+      const kind = cooler ? 'cooler' : 'machine';
       const owned = state[group][id], count = id === 'laptop' ? milestone - owned : 1;
       if (count < 1 || !E.isRevealed(state, kind, id)) return null;
       const cost = E.bulkCost(state, kind, id, count);
@@ -3418,16 +3461,32 @@
       // ownership multiplier. Never offer a shortcut into fire risk.
       const next = { ...state, [group]: { ...state[group], [id]: owned + count } };
       const after = E.stats(next);
-      if (!fan && (after.load >= E.FIRE.dangerLoad || after.load > heatLimit + 1e-9 ||
+      if (!cooler && (after.load >= E.FIRE.dangerLoad || after.load > heatLimit + 1e-9 ||
           after.fullMachineIncome <= st.fullMachineIncome)) return null;
-      const name = fan ? 'Box Fan' : id === 'tower' ? 'Tower' : count + (count === 1 ? ' laptop' : ' laptops');
-      const detail = fan ? 'Heat → ' + Math.round(after.load * 100) + '%' :
+      const name = id === 'tower' ? 'Tower' : id === 'rack' ? 'Rack' :
+        id === 'laptop' ? count + (count === 1 ? ' laptop' : ' laptops') : E.lookup(kind, id).name;
+      const detail = cooler ? 'Heat → ' + heat(after.load) : id === 'rack' ? 'Rack #' + (owned + 1) + ' · ' + heat(after.load) + ' heat' :
         id === 'laptop' ? '2× laptop earnings' :
         !owned && state.customers.waiting.some(t => t.type === 'science') ? 'Unlock Science Fair' :
         owned < 5 ? (owned + 1) + '/5 for a wired bank' : (owned + 1) + '/10 for 2× tower pay';
       const projected = jobs.map(view => E.customerJobStatus(next, view.job, after).secondsLeft);
-      if (fan && after.spotIncome - st.spotIncome < .005) {
+      if (league && id === 'rack' && !jobs.length) {
+        // The league quotes fresh work at booking. Show the value of growing
+        // before signing, even if the extra rack will also need more cooling.
+        const extra = E.leagueQuote(next).pay - E.leagueQuote(state).pay;
+        const effect = '+' + money(extra) + ' per match';
+        return { id, icon: id, kind, count, cost, name, price: money(cost), detail,
+          hot: after.load > E.LEAGUE_CONTRACTS[0].needs.maxLoad + 1e-9, effect, gain: 'Rack installed · ' + effect };
+      }
+      if (cooler && after.spotIncome - st.spotIncome < .005) {
         const cooled = after.load <= heatLimit + 1e-9;
+        if (league) {
+          const target = E.LEAGUE_CONTRACTS[0].needs.maxLoad;
+          const effect = after.load > target + 1e-9 ? 'More cooling needed' :
+            st.load > target + 1e-9 ? 'Meets heat limit' : 'Room to expand';
+          return { id, icon: id, kind, count, cost, name, price: money(cost), detail, effect,
+            gain: 'Heat ' + heat(st.load) + ' → ' + heat(after.load) };
+        }
         const cafeReady = state.customers.waiting.some(t => t.type === 'lan' && E.customerQuote(next, t.id).canAccept &&
           after.load <= cafe.maxLoad + 1e-9);
         const effect = cafeReady ? 'Unlock Tournament Night' : !cooled ? 'More cooling needed' :
@@ -3438,13 +3497,47 @@
       const saved = jobs.map((view, i) => Math.ceil(view.secondsLeft) - Math.ceil(projected[i]));
       const index = saved.findIndex(n => Number.isFinite(n) && n > 0);
       const improvement = index < 0 ? '+' + rate(after.spotIncome - st.spotIncome) : '−' + saved[index] + 's';
-      const hot = !fan && after.throttle < 1;
+      const hot = !cooler && after.throttle < 1;
       const effect = hot ? improvement + ' · Runs hot' : improvement + (index < 0 ? '' : ' on ' + (jobs[index].job.type === 'photos' ? 'backup' : 'job'));
       return { id, icon: id, kind, count, cost, name, price: money(cost), detail, hot, effect,
         gain: index < 0 ? improvement : jobs[index].def.name + ' ' + seconds(jobs[index].secondsLeft) + ' → ' + seconds(projected[index]) };
     }
 
-    function offers(st, jobs) {
+    // A league invite sits beside the walk-ins, so a full queue can never
+    // displace it. More machines increase the value of the next match. During
+    // a match they shorten this one, but only if cooling can support them.
+    function leagueOffers(st, jobs, quote, match) {
+      const limit = Math.min(1, ...jobs.map(view => view.def.needs.maxLoad ?? 1));
+      const buy = id => expansion(id, st, jobs, limit, true);
+      const items = [];
+      if (quote?.canAccept) {
+        const { def, prep, seconds: duration, pay } = quote;
+        items.push({ id: def.id, icon: 'trophy', league: true, name: 'Book',
+          detail: 'Match · ' + seconds(prep + duration), effect: Math.round(def.share * 100) + '% of capacity', price: '+' + money(pay) });
+      }
+      const target = (quote || match).def.needs;
+      const { id, count } = target.machine;
+      const needGear = state.machines[id] < count;
+      const needCooling = st.load > target.maxLoad + 1e-9;
+      const upgrade = buy(needGear ? id : 'rack');
+      const exactLimit = target.maxLoad + 1e-9;
+      const fan = buy('fan'), ac = buy('ac');
+      const fanEnough = st.heat / (st.cooling + st.coolingPerUnit.fan) <= exactLimit;
+      const preferred = fanEnough && needCooling && fan?.cost < ac?.cost ? fan : ac || fan;
+      if (needGear && upgrade) items.push(upgrade);
+      if (needGear || needCooling || !upgrade) {
+        items.push(preferred);
+        if (items.length < 2) items.push(preferred === fan ? ac : fan);
+      } else if (items.length < 2) {
+        items.push(upgrade);
+        if (items.length < 2) items.push(ac || fan);
+      }
+      return items.filter(Boolean).slice(0, 2);
+    }
+
+    function offers(st, jobs, invite = E.leagueQuote(state)) {
+      const match = jobs.find(view => E.LEAGUE_CONTRACTS.includes(view.def));
+      if (invite || match) return leagueOffers(st, jobs, invite, match);
       const c = state.customers;
       const first = c.waiting.find(t => t.siblingVisit === true);
       if (first && !jobs.length) return [booking(first, st)].filter(Boolean);
@@ -3472,8 +3565,14 @@
       const current = offers(st, state.customers.jobs.map(j => E.customerJobStatus(state, j, st)))
         .find(o => o.id === item.id && o.ticket?.id === item.ticket?.id && o.cost === item.cost && o.count === item.count);
       if (!current) return customerDesk.update(true);
-      if (current.ticket) {
-        if (!accept(current.ticket)) return;
+      if (current.ticket || current.league) {
+        if (current.league) {
+          const result = E.acceptLeague(state);
+          if (!result.ok) return customerDesk.update(true);
+          const text = E.LEAGUE_CONTRACTS.find(def => def.id === result.job.type).name + ' booked for ' + current.price + '.';
+          log(text, 'good');
+          announce(text);
+        } else if (!accept(current.ticket)) return;
         receipt = null;
         render();
         save();
@@ -3495,8 +3594,8 @@
           const button = make('button'), title = make('strong'), price = make('b'), detail = make('span'), effect = make('span');
           button.type = 'button';
           button.dataset.shift = item.id;
-          button.className = item.ticket ? 'shift-book' : 'shift-buy';
-          button.append(UIIcons.paint(make('i'), item.icon), title, price, detail, effect);
+          button.className = item.league ? 'shift-match' : item.ticket ? 'shift-book' : 'shift-buy';
+          button.append(shiftIcon(item.icon), title, price, detail, effect);
           const row = { button, title, price, detail, effect };
           button.addEventListener('click', () => choose(row.item));
           return row;
@@ -3523,16 +3622,47 @@
       orders.append(row);
       return { row, label, eta, pay, fill };
     });
+    function paintLeague(st, invite, match) {
+      const view = invite || match;
+      setHidden(goal, !view);
+      const repeat = invite && state.customers.waiting.find(t => t.cafeVisit === 2);
+      const offer = repeat && booking(repeat, st);
+      setHidden(rematch, !offer);
+      if (offer) {
+        rematch.ticketId = repeat.id;
+        setText(rematch, 'Book another Tournament Night  ·  ' + offer.price);
+      }
+      if (!view) return;
+      const { name, needs } = view.def;
+      const { id, count } = needs.machine;
+      const owned = state.machines[id];
+      const heatOK = st.load <= needs.maxLoad + 1e-9;
+      const wins = state.customerHistory.finals?.completed || 0;
+      const status = match ? (match.phase === 'prep' ? 'Setup' : heatOK ? 'On air' : 'Paused') :
+        invite.canAccept ? 'Ready' : owned < count ? 'Build' : !heatOK ? 'Cool down' : 'Finish jobs';
+      setText(leagueName, name + (wins ? ' #' + (wins + 1) : ''));
+      setText(leagueStatus, status);
+      setText(equipment, id === 'rack' ? (owned ? '✓ Rack installed' : '0/1 rack') :
+        (owned >= count ? '✓ ' : '') + owned + '/' + count + ' towers');
+      setText(cooling, (heatOK ? '✓ ' : '') + 'Heat ' + heat(st.load) + ' · Max ' + heat(needs.maxLoad));
+      cooling.classList.toggle('needs-cooling', !heatOK);
+      progress.style.setProperty('--built', Math.min(1, owned / count) * 100 + '%');
+      progress.style.setProperty('--units', count);
+      goal.classList.toggle('ready', !!invite?.canAccept);
+    }
     function update(st) {
       const c = state.customers;
       setHidden(desk, !st || state.location !== 'basement' || state.runs !== 0 || !state.staff.sibling);
       if (desk.hidden) return;
       const jobs = c.jobs.map(j => E.customerJobStatus(state, j, st));
+      const invite = E.leagueQuote(state);
+      const match = jobs.find(view => E.LEAGUE_CONTRACTS.includes(view.def));
+      paintLeague(st, invite, match);
       const recent = receipt?.customers === c && performance.now() < receipt.until;
       const prep = jobs.find(v => v.phase === 'prep');
       const opening = !jobs.length && c.waiting.some(t => t.siblingVisit === true);
       const towers = state.machines.tower;
-      const goal = towers < cafe.machine.count ? 'Café needs ' + cafe.machine.count + ' towers' :
+      const cafeGoal = towers < cafe.machine.count ? 'Café needs ' + cafe.machine.count + ' towers' :
         st.load > cafe.maxLoad ? 'Café needs heat ≤ ' + Math.round(cafe.maxLoad * 100) + '%' :
         jobs.length ? 'Café needs a free slot' : 'Tournament Night is ready';
       const title = opening ? 'Neighbour · “Can you save our family photos?”' :
@@ -3540,8 +3670,9 @@
         c.waiting.some(t => t.siblingVisit === 2) ? 'Your neighbour is back!' :
         c.waiting.some(t => t.cafeVisit === 2) ? 'The gaming café is back!' :
         jobs.some(v => v.job.siblingVisit === true) && !towers && state.machines.laptop < milestone ? 'Upgrade to finish sooner' :
-        c.waiting.some(t => t.type === 'lan') ? goal : 'First shift';
+        c.waiting.some(t => t.type === 'lan') ? cafeGoal : 'First shift';
       setText(message, recent ? receipt.text : title);
+      setHidden(header, !goal.hidden && !recent);
       header.classList.toggle('shift-receipt', recent);
       setText(tally, opening || recent ? '' : c.counters.completed ? money(c.counters.paid) + ' paid' :
         jobs.length + '/' + E.CUSTOMERS.maxJobs + ' jobs');
@@ -3554,7 +3685,7 @@
         setText(pay, '+' + money(view.pay));
         fill.style.transform = 'scaleX(' + view.progress + ')';
       });
-      paintChoices(offers(st, jobs));
+      paintChoices(offers(st, jobs, invite));
     }
     return { update, tell };
   }
@@ -3566,7 +3697,8 @@
     const bar = $('customer-bar'), summary = $('customer-summary'), openButton = $('customer-open');
     const dialog = $('customer-dialog'), jobList = $('customer-jobs'), waitingList = $('customer-waiting');
     const announcer = $('customer-announcement'), toggle = $('customers-toggle');
-    const contracts = new Map(E.CONTRACTS.map(def => [def.id, def]));
+    const allContracts = [...E.CONTRACTS, ...E.LEAGUE_CONTRACTS];
+    const contracts = new Map(allContracts.map(def => [def.id, def]));
     const cards = new Map();
     let shownKey = '', phases = new Map(), lastSummary = '', bookKey = '', backupReceipt;
     const on = () => channel.preview && !!state?.customers?.enabled;
@@ -3697,7 +3829,7 @@
         capacity.value = String(Math.round(orders.manager.maxShare * 100));
         setText($('manager-order-capacity-value'), capacity.value + '%');
       }
-      if (!types.querySelector('input')) for (const def of contracts.values()) {
+      if (!types.querySelector('input')) for (const def of E.CONTRACTS) {
         const label = make('label', 'order-option'), input = make('input');
         input.type = 'checkbox';
         input.value = def.id;
@@ -3705,7 +3837,7 @@
         types.append(label);
       }
       for (const input of types.querySelectorAll('input')) input.checked = orders.manager.types.includes(input.value);
-      setText($('manager-order-type-count'), orders.manager.types.length + '/' + contracts.size);
+      setText($('manager-order-type-count'), orders.manager.types.length + '/' + E.CONTRACTS.length);
     }
     const openOrders = new MutationObserver(paintOrders);
     for (const panel of ['shop-panel-staff', 'sheet-staff']) openOrders.observe($(panel), { attributes: true, attributeFilter: ['hidden'] });
@@ -3814,19 +3946,19 @@
     }
 
     function paintCustomerBook() {
-      const counts = E.CONTRACTS.map(def => state.customerHistory?.[def.id]?.completed || 0);
+      const counts = allContracts.map(def => state.customerHistory?.[def.id]?.completed || 0);
       const completed = state.customers.counters.completed;
       const key = [completed, ...counts].join(',');
       if (bookKey === key) return;
       bookKey = key;
       const rows = [];
-      for (const [i, def] of E.CONTRACTS.entries()) {
+      for (const [i, def] of allContracts.entries()) {
         const n = counts[i];
         if (!n) continue;
         const unit = def.id === 'lan' ? 'Tournament Night' : 'booking';
         const row = make('div');
         row.dataset.customerType = def.id;
-        row.append(make('dt', null, def.customer), make('dd', null,
+        row.append(make('dt', null, E.LEAGUE_CONTRACTS.includes(def) ? def.name : def.customer), make('dd', null,
           n === 1 ? '1 ' + unit : `${n.toLocaleString('en-US')} ${unit}s · Regular`));
         rows.push(row);
       }
@@ -3919,8 +4051,10 @@
           }
           log(siblingJob ? paid : `${notice.def.name} done: +${money(notice.amount)} (${money(notice.extra)} over normal).`, 'good');
           dollhouse.customerDone(notice.job.id, '+' + money(notice.amount));
-          shift?.tell(notice.def.customer + ' paid ' + money(notice.amount));
-          announce(paid);
+          const league = E.LEAGUE_CONTRACTS.includes(notice.def);
+          const reward = notice.job.type === 'finals' ? 'Championship won' : 'Qualified for Finals';
+          shift?.tell(league ? reward + ' · +' + money(notice.amount) : notice.def.customer + ' paid ' + money(notice.amount));
+          announce(league ? paid + ' ' + reward + '.' : paid);
           phases.delete(notice.job.id);
         }
       }

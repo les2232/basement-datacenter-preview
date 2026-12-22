@@ -1372,9 +1372,19 @@
     { id: 'quarter', stage: 4, until: 4, customer: 'Bank', name: 'Quarter-end close', icon: 'mainframe',
       share: 0.4, seconds: 480, prep: 20, crew: 'sysadmin', needs: { staff: 'sysadmin', maxLoad: 0.85, machine: { id: 'mainframe', count: 5 } } },
   ];
-  const CONTRACT_BY_ID = byId(CONTRACTS);
+  // Invitations don't join the queue or appear in the Manager's walk-in orders.
+  // Once booked they reserve machines, pause, pay and persist just like other jobs.
+  const LEAGUE_CONTRACTS = [
+    { id: 'qualifier', customer: 'City league', name: 'League Qualifier', icon: 'tower',
+      share: 0.5, seconds: 45, prep: 5, crew: 'sysadmin', needs: { machine: { id: 'tower', count: 10 }, maxLoad: 0.7 } },
+    { id: 'finals', customer: 'City league', name: 'League Finals', icon: 'rack',
+      share: 0.5, seconds: 60, prep: 5, crew: 'sysadmin', needs: { machine: { id: 'rack', count: 1 }, maxLoad: 0.7 } },
+  ];
+  const ALL_CONTRACTS = [...CONTRACTS, ...LEAGUE_CONTRACTS];
+  const WALK_IN_IDS = CONTRACTS.map(def => def.id);
+  const CONTRACT_BY_ID = byId(ALL_CONTRACTS);
   const customerNotices = new WeakMap();
-  const defaultManagerOrder = { enabled: false, maxShare: CUSTOMERS.maxShare, types: CONTRACTS.map(def => def.id) };
+  const defaultManagerOrder = { enabled: false, maxShare: CUSTOMERS.maxShare, types: WALK_IN_IDS };
   const defaultCoolingOrder = { enabled: false, budget: 0 };
 
   function customerOrders(state) {
@@ -1397,7 +1407,7 @@
     if (typeof order.enabled !== 'boolean') return false;
     if (role === 'manager') {
       if (!Number.isFinite(order.maxShare) || order.maxShare < 0 || order.maxShare > CUSTOMERS.maxShare ||
-          !Array.isArray(order.types) || order.types.some(id => typeof id !== 'string' || !Object.hasOwn(CONTRACT_BY_ID, id))) return false;
+          !Array.isArray(order.types) || order.types.some(id => !WALK_IN_IDS.includes(id))) return false;
       order.types = defaultManagerOrder.types.filter(id => order.types.includes(id));
       if (c.managerReview && JSON.stringify(order) !== JSON.stringify(c.orders?.manager)) delete c.managerReview;
     } else if (!Number.isFinite(order.budget) || order.budget < 0 || order.budget > Number.MAX_SAFE_INTEGER) return false;
@@ -1620,15 +1630,18 @@
 
   // Everything a ticket card shows. `clicksPerSecond` estimates the job pay a reservation costs.
   function customerQuote(state, ticketId, clicksPerSecond = 0) {
+    const ticket = state.customers?.waiting.find(t => t.id === ticketId);
+    return ticket ? contractQuote(state, ticket, clicksPerSecond) : null;
+  }
+
+  function contractQuote(state, ticket, clicksPerSecond) {
     const c = state.customers;
-    const ticket = c?.waiting.find(t => t.id === ticketId);
-    if (!ticket) return null;
     const def = CONTRACT_BY_ID[ticket.type];
     const { mod, current: st } = currentProduction(state);
     const rate = contractRate(def);
     const work = def.share * ratedCapacity(st) * def.seconds;
     const pay = work * rate;
-    const review = c.managerReview?.ticketId === ticketId ? c.managerReview : null;
+    const review = c.managerReview?.ticketId === ticket.id ? c.managerReview : null;
     const managerReviewWork = review ? Math.min(review.work, work) : null;
     const managerReviewRate = review ? Math.min(review.rate, rate) : null;
     const jobPayShare = clicksPerSecond * CONFIG.jobIncomeShare * mod.jobShareMult * mod.handPayMult +
@@ -1646,6 +1659,27 @@
       managerReviewPay: review ? managerReviewWork * managerReviewRate : null, managerReviewPaused: !!review && setupQueue(state, 'manager').setupWait > 0,
       work, pay, extra: pay - work, jobPayLoss, net: pay - work - jobPayLoss,
       conditions: shortfalls.filter(s => s.kind === 'heat' || s.kind === 'power'), blockers, canAccept: blockers.length === 0 };
+  }
+
+  // Derive the next league booking from paid work. This includes older saves
+  // and leaves a full queue (including the café's second visit) untouched.
+  function leagueQuote(state, clicksPerSecond = 0) {
+    if (!customersOn(state) || state.location !== 'basement' || !state.customerHistory.lan?.completed) return null;
+    const c = state.customers;
+    if (c.jobs.some(job => LEAGUE_CONTRACTS.includes(CONTRACT_BY_ID[job.type]))) return null;
+    const type = state.customerHistory.qualifier?.completed ? 'finals' : 'qualifier';
+    const quote = contractQuote(state, { id: c.seq + 1, type }, clicksPerSecond);
+    // League play starts only with enough cooling. A later heat spike still pauses it.
+    if (quote.conditions.length) quote.canAccept = false;
+    return quote;
+  }
+
+  function acceptLeague(state, clicksPerSecond = 0) {
+    const quote = leagueQuote(state, clicksPerSecond);
+    if (!quote) return { ok: false, reason: 'unavailable' };
+    if (!quote.canAccept) return { ok: false, reason: (quote.blockers[0] || quote.conditions[0]).kind };
+    state.customers.seq = quote.ticket.id;
+    return { ok: true, job: startCustomerJob(state, quote, quote.work, quote.rate) };
   }
 
   function acceptCustomer(state, ticketId, clicksPerSecond = 0) {
@@ -1944,7 +1978,7 @@
     }
     const seq = count(raw.seq);
     const ids = new Set();
-    const valid = t => t && CONTRACT_BY_ID[t.type] && Number.isSafeInteger(t.id) && t.id > 0 && t.id <= seq && !ids.has(t.id) && ids.add(t.id);
+    const valid = t => t && Object.hasOwn(CONTRACT_BY_ID, t.type) && Number.isSafeInteger(t.id) && t.id > 0 && t.id <= seq && !ids.has(t.id) && ids.add(t.id);
     let restoredCafeVisit = false;
     let restoredSiblingVisit = false;
     function restoreTicket(t) {
@@ -1960,7 +1994,8 @@
       }
       return ticket;
     }
-    const waiting = (Array.isArray(raw.waiting) ? raw.waiting : []).filter(valid).slice(-CUSTOMERS.maxWaiting)
+    const waiting = (Array.isArray(raw.waiting) ? raw.waiting : [])
+      .filter(t => WALK_IN_IDS.includes(t?.type) && valid(t)).slice(-CUSTOMERS.maxWaiting)
       .map(restoreTicket);
     const jobs = [];
     let share = 0;
@@ -3285,7 +3320,7 @@
     if (Array.isArray(raw.achievements)) {
       s.achievements = [...new Set(raw.achievements.filter(id => ACHIEVEMENT_IDS.has(id)))];
     }
-    for (const { id } of CONTRACTS) {
+    for (const { id } of ALL_CONTRACTS) {
       const completed = raw.customerHistory?.[id]?.completed;
       if (Number.isSafeInteger(completed) && completed > 0) s.customerHistory[id] = { completed };
     }
@@ -3826,7 +3861,8 @@
     reputationMultiplier, runReputationMultiplier, nextPerkOffer, pickPerk, runSummary, runStartCash, goalStrip,
     GOALS, GOAL_TEMPLATES, ensureGoals, goalList, claimGoal, swapGoal,
     serialize, deserialize,
-    CUSTOMERS, CONTRACTS, contractRate, contractFix, contractsPausedBy, setCustomersEnabled, customerQuote, acceptCustomer, declineCustomer, cancelCustomerJob,
+    CUSTOMERS, CONTRACTS, LEAGUE_CONTRACTS, leagueQuote, acceptLeague,
+    contractRate, contractFix, contractsPausedBy, setCustomersEnabled, customerQuote, acceptCustomer, declineCustomer, cancelCustomerJob,
     customerJobStatus, customerOrders, setCustomerOrder, tickCustomers, takeCustomerNotices, contractPool, restoreSiblingReturn,
     formatMoney, formatExactMoney, formatShortMoney, NOTATIONS, setNotation, getNotation,
     formatRate, formatNumber, formatDuration, formatPayback, formatAffordable,
