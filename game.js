@@ -2297,6 +2297,10 @@
         const move = E.moveTo(state, primary || id, Date.now(), primary ? id : null);
         if (move.ok) {
           el.modal.close();
+          if (state.location === 'warehouse') {
+            window.GameShell?.close();
+            dollhouse.moveIn();
+          }
           for (const card of cards) card.quote = null;
           roomKey = '';
           checkStory(render());

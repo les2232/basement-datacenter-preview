@@ -357,7 +357,7 @@
     s+=face('front',132,0,122,windowFrame(102,40,'#99c5d0')+traced('M0 27l15-11 12 4 17-12 9 8 11-3 26 14 12-7v20H0Z','#7195a6','none')+traced('M0 31l14-7 11 4 20-9 15 6 17-4 25 13v6H0Z','#d1e0d6','none')+rect(49,0,4,40,'#536c82'))
       +face('front',17,0,130,rect(0,0,87,7,'#405c76',2)+rect(4,3,78,3,'#d7f2e7',1.5))
       +shelfBay(130)+shelfBay(208);
-    for(let n=0;n<4;n++)s+=tile(279,200+n*14,33,6,.5,'#c5b491');
+    for(let n=0;n<4;n++)s+=tile(289,207+n*10,36,5,.5,'#c5b491');
     return s;
   }
 
@@ -656,6 +656,7 @@
       +face('side',26,28,8,traced('M0 2q4 -17 14 -19q7 -2 7 12v5','none','#4f9eaa',3));
   }
   const siblingColors=['#cf8c69','#e1ae89','#614b49','#b5cd91'];
+  const sysadminColors=['#a6bfba','#ad7c62','#4b4245','#506e77'];
   // The stool stays at the middle desk even when the operator walks away.
   function siblingStool(){
     return ellipse(-1,1,16,4,'#392d3c45')
@@ -694,11 +695,29 @@
       +traced(farArm,'none','#c68b6b',3.8)+traced(torso,shirt,'#6d5154',1)
       +group(siblingFace(),head)+traced(hand,'none','#774e47',5.6)+traced(hand,'none',skin,3.9);
   }
+  // A two-handed load replaces the Sysadmin's toolbox and the Sibling's stool.
+  function porter(role,pose) {
+    const sibling=role==='sibling', [shirt,skin,hair,pants]=sibling?siblingColors:sysadminColors;
+    const bend=pose==='lower', stride=pose.endsWith('2'), empty=pose.startsWith('empty');
+    if(sibling && empty) return siblingStep(stride);
+    const legs=bend?'M-3 -12l-5 4 2 7M2 -12l6 3-1 8'
+      :stride?'M-4 -15l-6 14M3 -15l6 14':'M-3 -15l6 7-6 3M3 -15L0 -1';
+    const shoes=bend?'M-8 -1h6M6 -1h6':stride?'M-12 -1h6M8 -1h6':'M-2 -5h5M-2 -1h6';
+    const head=sibling?siblingFace():ellipse(0,0,7,8,skin)
+      +traced('M-7 1q-3-10 7-11q9 0 8 8l-4-4-8 2-1 5Z',hair,'none')
+      +rect(1,-3,7,5,'#23374c',1)+rect(3,-2,4,2,'#95d4dc')+line(-4,-2,2,-2,'#23374c',2);
+    const arms=empty?(stride?'M-5 -23l-6 9M6 -23l6 8':'M-5 -23l7 9M6 -23l-2 8')
+      :'M6 -23l8 7 6 -2M-5 -23l2 9 9 1';
+    const body=traced('M-7 -14v-12q6-6 14 0v12Z',shirt,'#54475b',1)
+      +group(head,'translate(1 -36)')+stroke(arms,skin,4.8);
+    return ellipse(0,1,12,3,'#30274355')+stroke(legs,pants,5)+stroke(shoes,'#43384a',3.5)
+      +group(body,bend?'translate(4 5) rotate(10 0 -14)':'translate(0 0)');
+  }
   // Poses: idle is the original standing figure. walk1/walk2 are the two steps of a
   // stride with the role's kit in hand, work faces the equipment, type is the
   // Little Sibling's second keystroke frame.
   function worker(role,pose='idle'){
-    const colors={sibling:siblingColors,sysadmin:['#a6bfba','#ad7c62','#4b4245','#506e77'],manager:['#a993b4','#d8a182','#785753','#555569']}[role];
+    const colors={sibling:siblingColors,sysadmin:sysadminColors,manager:['#a993b4','#d8a182','#785753','#555569']}[role];
     const legs=pose==='walk2'?'M-5 -13l-4 11 -3 1M4 -13l3 11 4 1':'M-5 -13l-1 11 -3 1M4 -13l0 12 4 0';
     const carrying=pose==='walk1'||pose==='walk2';
     let s=ellipse(1,1,10,3.3,'#392d3c30')
@@ -1314,7 +1333,6 @@
     if(loc==='basement')art+=packing?movingBoxes():
       carton(11,224,0,24,22,18)+carton(13,224,18,17,17,13)
       +carton(275,210,0,29,30,21)+carton(277,213,21,20,21,15)+carton(296,243,0,16,17,12);
-    else if(loc==='warehouse')art+=carton(277,219,0,29,25,20)+carton(276,244,0,20,17,19);
     else if(loc==='office' && !decor.plant)art+=plant(295,234,1.3);
     else if(loc==='mall')art+=carton(294,239,0,18,19,12);
     if (decor.plant) art+=decorLayer(loc,'plant',decor.plant,at(ellipse(1,1,13,4,'#352a3d35')+propArt[decor.plant](),301,265,0,1.04));
@@ -1483,11 +1501,12 @@
   const installers={cooler:['sysadmin','manager'],machine:['manager','sysadmin']};
   // Heights let a worker stay out of places where a baked prop would have to cover them.
   const equipmentHeight={tower:30,rack:58,gpu:32,cluster:62,mainframe:78,exascale:80,fan:24,liquid:44};
-  // [u, v, width, depth, height] of floor-standing props baked into each studio.
+  const warehouseStack=[295,215,24,20,34];
+  // [u, v, width, depth, height] of floor-standing props in each studio.
   const furniture={
     common:[[54,174,94,40,37]],
     basement:[[7,169,37,43,46],[11,224,24,22,31],[283,8,28,20,84],[275,210,29,30,36],[296,243,16,17,12]],
-    warehouse:[[2,130,28,75,112],[2,208,28,76,112],[276,219,30,42,20]],
+    warehouse:[[2,130,28,75,112],[2,208,28,76,112],warehouseStack],
     office:[[12,170,44,37,37],[8,221,18,18,40]],
     mall:[[3,161,40,83,63],[8,255,20,20,30],[294,239,18,19,12]],
     dam:[[0,168,30,26,26],[0,216,30,26,26]],
@@ -1668,8 +1687,8 @@
   }
   // Clutter cartons that appear with the room's stage. Customers keep clear of them always.
   const stageClutter=[[10,84,20,22,26]];
-  function advance(actor,dt) {
-    actor.travelled=Math.min(actor.length,actor.travelled+CREW.speed*dt/1000);
+  function advance(actor,dt,speed=CREW.speed) {
+    actor.travelled=Math.min(actor.length,actor.travelled+speed*dt/1000);
     actor.walked+=dt;
     let left=actor.travelled;
     const p=actor.path;
@@ -1687,6 +1706,42 @@
     }
     return actor.travelled>=actor.length;
   }
+  // Reserve the same aisle through even a fully equipped Warehouse. The
+  // Sysadmin takes the outside path home, clearing the next carrier's way.
+  const unloading=[279,201];
+  const deliveryPath=[customerSpots.warehouse.door,[81,81],[159,159],[273,189],unloading];
+  const deliverySpeed=98, carryMs=pathLength(deliveryPath)*1000/deliverySpeed, lowerMs=500;
+  const returnPaths={
+    sysadmin:[unloading,[309,183],[309,129],[189,129],slots.sysadmin[0]],
+    sibling:[unloading,[273,189],[243,189],[213,213],[213,267],[201,273],[189,273],slots.sibling[0]],
+  };
+  function startDeliveries(movers,staff,now) {
+    const roles=['sysadmin','sibling'].filter(role=>staff[role]>0);
+    roles.forEach((role,i)=>{
+      const [u,v]=deliveryPath[0];
+      movers.set(role,{role,u,v,facing:1,walked:0,travelled:0,path:deliveryPath,length:pathLength(deliveryPath),
+        start:now+i*1300,box:2-roles.length+i,phase:'waiting',lower:0});
+    });
+  }
+  // Both carriers use elapsed time from the same move. A slow frame cannot
+  // close the gap between them, and returning from a long absence skips it.
+  function stepDelivery(mover,now) {
+    const elapsed=now-mover.start;
+    if(elapsed<0) return false;
+    if(elapsed<carryMs+lowerMs) {
+      advance(mover,Math.max(0,elapsed-mover.walked),deliverySpeed);
+      mover.facing=1; // keep both hands on the load, even on the last turn
+      mover.phase=elapsed<carryMs?'carry':'lower';
+      mover.lower=Math.max(0,(elapsed-carryMs)/lowerMs);
+      return false;
+    }
+    if(mover.phase!=='return') {
+      const path=returnPaths[mover.role];
+      Object.assign(mover,{phase:'return',path,length:pathLength(path),travelled:0,walked:0});
+    }
+    return advance(mover,Math.max(0,elapsed-carryMs-lowerMs-mover.walked),deliverySpeed);
+  }
+
   // All three work surfaces share a clear front aisle. Step out around
   // the stool when crossing it. Keep the same walking speed as the crew.
   function createSiblingRoute() {
@@ -1733,6 +1788,7 @@
   }
   function createCrew({heatOf=()=>0}={}) {
     const actors=new Map(), credits=new Map(), grids=new Map(), pendingCollections=new Map();
+    const movers=new Map();
     let round=null, visit=null, held=false;
     let location=null, counts={}, view=null, last=0, floorPlan='', hasCustomerView=false, jobs=new Map();
     const home=role=>slots[role][0].slice(0,2);
@@ -1849,6 +1905,8 @@
         } else if(!(next.staff[role]>0)) actors.delete(role);
       }
       if(moved) {
+        movers.clear();
+        if(next.moveIn && location==='basement' && next.location==='warehouse') startDeliveries(movers,next.staff,now);
         location=next.location; counts=all; grids.clear(); floorPlan='';
         reset(now); syncCustomers(next.customers,now); planRound();
         return;
@@ -1879,7 +1937,7 @@
     }
     // Queue spots taken by a customer, waiting or on the way.
     const occupied=()=>[...actors.values()].filter(a=>a.visitor).map(a=>a.spot).sort();
-    const outside=()=>[...actors.values()].filter(a=>a.state!=='idle').length;
+    const outside=()=>movers.size+[...actors.values()].filter(a=>a.state!=='idle').length;
     function addVisitor(t,now,walkIn) {
       const spots=customerSpots[location], taken=occupied();
       const spot=spots.queue.findIndex((_,i)=>!taken.includes(i));
@@ -2187,7 +2245,11 @@
       const dt=Math.max(0,Math.min(100,now-(last||now)));
       const plan=!inFrame;
       last=now;
+      for(const [role,mover] of movers) {
+        if(still || !view.staff[role] || stepDelivery(mover,now)) movers.delete(role);
+      }
       for(const actor of [...actors.values()]) {
+        if(movers.has(actor.role)) continue;
         if(actor.visitor) { stepVisitor(actor,now,dt,still,plan); continue; }
         // Reduced motion: everyone works at their post, so a walker returns there at once.
         if(still && actor.state!=='idle') {
@@ -2235,7 +2297,19 @@
     // What to draw: away is false only for a staff member standing idle at their post, who is
     // painted by the room's own staff sprite. Customers are always drawn as walkers.
     function poses() {
-      return [...actors.values()].map(actor=>{
+      const people=[...actors.values()];
+      // Sibling normally works at the bench. The Sysadmin already has an
+      // actor whose job queue waits here while the delivery pose is visible.
+      if(movers.has('sibling')) people.push(movers.get('sibling'));
+      return people.map(person=>{
+        const actor=movers.get(person.role)||person;
+        if(actor.phase) {
+          const stride=1+Math.floor(actor.walked/150)%2;
+          const pose=actor.phase==='lower'?'lower':(actor.phase==='return'?'empty':'carry')+stride;
+          const lift=actor.phase==='lower'?0:Math.abs(Math.sin(actor.walked/150*Math.PI))*1.5;
+          return {role:actor.role,key:actor.role,sprite:actor.role,u:actor.u,v:actor.v,facing:actor.facing,
+            pose,away:true,lift,bubble:null,delivery:actor.phase,box:actor.box,lower:actor.lower};
+        }
         const moving=actor.state==='walk'||actor.state==='return';
         const pose=moving?(Math.floor(actor.walked/CREW.stepMs)%2?'walk2':'walk1'):actor.state==='work'?'work':'idle';
         let bubble=null;
@@ -2253,9 +2327,9 @@
           lift:moving?Math.abs(Math.sin(actor.walked/CREW.stepMs*Math.PI))*1.4:0};
       });
     }
-    const moving=()=>[...actors.values()].some(a=>a.state==='walk'||a.state==='return');
+    const moving=()=>movers.size>0 || [...actors.values()].some(a=>a.state==='walk'||a.state==='return');
     // Stationary checks advance on game ticks. Only travel needs animation frames.
-    const busy=()=>[...actors.values()].some(a=>a.queue.length ||
+    const busy=()=>movers.size>0 || [...actors.values()].some(a=>a.queue.length ||
       (a.task?.kind==='tournament'?a.state==='walk'&&!held:a.state!=='idle'));
     function startCollection(job,now) {
       const manager=actors.get('manager');
@@ -2309,6 +2383,9 @@
     const landed=()=>parcel.classList.remove('doll-arriving');
     parcel.addEventListener('animationend',landed);
     parcel.addEventListener('animationcancel',landed);
+    let moveInPending=false;
+    const cargo=create('g',{'aria-hidden':'true','pointer-events':'none'});
+    const dockDoor=create('g',{'aria-hidden':'true','pointer-events':'none'});
     const targets=create('g',{class:'doll-decor-targets'});
     const jobLayer=create('g',{class:'doll-jobs','aria-hidden':'true'});
     svg.append(clutter,things,badges,jobLayer,targets);
@@ -2700,7 +2777,7 @@
         const node=create('g',{class:'doll-walker','data-walker':pose.key,'data-pose':'idle','aria-hidden':'true'}), body=create('g');
         if(pose.visitor) { node.dataset.customer=pose.look; node.dataset.ticket=pose.ticket; }
         const uses={};
-        for(const name of visitorPoses) {
+        for(const name of pose.role==='sibling'?['idle']:visitorPoses) {
           const id=pose.sprite+(name==='idle'?'':'-'+name);
           ensureSprite(id);
           uses[name]=create('use',{href:'#doll-'+id});
@@ -2713,6 +2790,12 @@
         things.append(node);
         walker={node,body,uses,bubble,art,pose:'idle',facing:1,transform:'',kind:null,away:false,after:undefined,y:0,visitor:pose.visitor,hit:null};
         walkers.set(pose.key,walker);
+      }
+      if(pose.delivery && !walker.uses[pose.pose]) {
+        const body=create('g');
+        body.innerHTML=porter(pose.role,pose.pose);
+        walker.uses[pose.pose]=body;
+        walker.body.append(body);
       }
       return walker;
     }
@@ -2799,13 +2882,59 @@
       const need=!fixes?'':count===1?', with something to fix':', '+fixes+' with something to fix';
       queueHit.setAttribute('aria-label',(count===1?'1 customer is':count+' customers are')+' waiting'+need+'. Open Customers.');
     }
+    // The same two cartons travel from hand to loading bay. The lower
+    // one is already there if only one person is making the delivery.
+    function paintCargo(poses) {
+      const [u,v,w,d,height]=warehouseStack;
+      if(!cargo.isConnected) {
+        for(const i of [0,1]) {
+          const box=create('g',{'data-warehouse-box':i});
+          box.innerHTML=packed(-w/2,-d/2,0,w,d,height/2,true)+ellipse(-9,0,3.4,2.8,'#e1ae89');
+          cargo.append(box);
+        }
+        badges.before(cargo);
+      }
+      for(const i of [0,1]) {
+        const box=cargo.children[i], carrier=poses.find(p=>p.box===i && p.delivery!=='return');
+        if(!carrier && box.dataset.state==='stacked') continue;
+        const state=carrier?.delivery||'stacked';
+        if(box.dataset.state!==state) {
+          box.dataset.state=state;
+          box.style.display=state==='waiting'?'none':'';
+          box.lastElementChild.style.display=state==='carry'?'':'none';
+        }
+        const [tx,ty]=floorPoint(u+w/2,v+d/2,i*height/2);
+        if(!carrier) {
+          box.setAttribute('transform','translate('+tx+' '+ty+')');
+          continue;
+        }
+        const [x,y]=floorPoint(carrier.u,carrier.v);
+        const t=carrier.lower, reach=Math.min(1,t*1.45);
+        const drop=reach*reach;
+        const bob=t>.7?Math.sin((t-.7)/.3*Math.PI)*2:0;
+        const cx=x+12, cy=y-carrier.lift-11;
+        box.setAttribute('transform','translate('+round(cx+(tx-cx)*reach)+' '+round(cy+(ty-cy)*drop-bob)+') scale('+round(.74+.26*reach)+')');
+      }
+      // A room without walk-in customers needs a doorway only during the move.
+      if(!customersOn && poses.some(p=>p.delivery)) {
+        if(!dockDoor.isConnected) { dockDoor.innerHTML=entrance('warehouse'); clutter.before(dockDoor); }
+      } else dockDoor.remove();
+    }
     function paintCrew() {
       showInspection();
       const present=new Set(), waiting=[];
-      for(const pose of crew.poses()) {
+      const poses=crew.poses();
+      if(lastLocation==='warehouse') paintCargo(poses);
+      for(const pose of poses) {
         present.add(pose.key);
         if(pose.visitor && pose.waiting) waiting.push(pose);
         const walker=walkerFor(pose), post=pose.visitor?null:groups.get(pose.role).sprites[0];
+        if(walker.delivery!==pose.delivery) {
+          walker.delivery=pose.delivery;
+          if(pose.delivery) walker.node.dataset.delivery=pose.delivery;
+          else delete walker.node.dataset.delivery;
+          walker.node.style.visibility=pose.delivery==='waiting'?'hidden':'';
+        }
         if(!pose.visitor && staffMarks.has(pose.role)) positionStaffMark(staffMarks.get(pose.role),pose.u,pose.v);
         if(walker.away!==pose.away) {
           walker.away=pose.away;
@@ -2852,6 +2981,8 @@
           walker.node.remove(); if(walker.hit) { walker.hit.remove(); hitsDirty=true; } walkers.delete(key);
         } else if(walker.away) {
           walker.away=false;walker.node.style.display='none';
+          delete walker.node.dataset.delivery;
+          walker.delivery=undefined;
           const post=groups.get(key).sprites[0];
           if(post) post.style.visibility='';
         }
@@ -3247,6 +3378,11 @@
       if(changed || doorChanged) background(state.location);
       if(updatePlan(state)) changed=true;
       if(locationChanged){
+        if(state.location!=='warehouse') {
+          dockDoor.remove();
+          cargo.remove();
+          cargo.replaceChildren();
+        }
         // The basement cooler sits behind bank B. Other rooms keep the
         // original paint order. Workers use this same order for occlusion.
         const depthOf=id=>floorPoint(...roomSlots(id,state.location)[0].slice(0,2))[1];
@@ -3416,8 +3552,9 @@
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
       const now=performance.now();
       ticketLabels=new Map((customers?.waiting||[]).map(t=>[t.id,t.label]));
-      crew.sync({location:state.location,machines:state.machines,coolers:state.coolers,staff:state.staff,towerBankCount,firstShift:playtest==='first-shift',
+      crew.sync({location:state.location,moveIn:moveInPending,machines:state.machines,coolers:state.coolers,staff:state.staff,towerBankCount,firstShift:playtest==='first-shift',
         sysadminEnabled:state.staff.sysadminEnabled!==false,heat:room.dataset.heat||'cool',plant:!!equipped.plant,customers},now);
+      moveInPending=false;
       if(staffMarks.size || recentOrders.size || customers?.jobs.length) paintStaffMarks(customers,now);
       paintJobs(customers,now);
       runCrew();
@@ -3447,12 +3584,13 @@
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
         if(flyerHeight) contents.push('Tournament Night flyer from the Gaming café');
+        if(state.location==='warehouse') contents.push('two taped moving boxes at the loading bay');
         if(packing) contents.push('moving boxes and expansion plans for the next space, '+planPercent+'% of the move goal earned this run'+(moveReady?', ready to move out':''));
         if(league>0) contents.push(league===3?'League sign with a championship star':league===2?'League sign with a glowing trophy':'League sign with an unlit trophy');
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
       }
     }
-    return {render,setDecor,credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
+    return {render,setDecor,moveIn:()=>{moveInPending=true;},credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
   }
   // The floor planner and crew are exposed for the Node tests and tools/perf-staff.js.
   window.RoomScene={mount,thumbnail,ticketStatus,basementFull,crew:{createCrew,createSiblingRoute,floorGrid,findPath,serviceSpot,slots,roomSlots,laptopLayout,leagueLevel,furniture,CREW,
