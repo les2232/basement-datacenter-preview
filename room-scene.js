@@ -1529,7 +1529,8 @@
   }
   // Both banks use the same five-case drawing. Its feet extend three units left
   // and one unit behind the drawing origin; crew paths and depth sorting use those bounds.
-  const towerBankSites = [slots.tower[0], [220,184]].map(([u,v]) => {
+  // Leave a full worker's clearance on both sides of the aisle at u=213.
+  const towerBankSites = [slots.tower[0], [223,184]].map(([u,v]) => {
     const floor = [u-3,v-1,49,27];
     const [left,back,w,d] = floor;
     return { point: floorPoint(u,v), floor, box: {u:left,v:back,w,d,screen:screenBox([...floor,64])} };
@@ -1644,17 +1645,44 @@
   }
   function createCrew({heatOf=()=>0}={}) {
     const actors=new Map(), credits=new Map(), grids=new Map(), pendingCollections=new Map();
+    let round=null, visit=null, held=false;
     let location=null, counts={}, view=null, last=0, floorPlan='', hasCustomerView=false, jobs=new Map();
     const home=role=>slots[role][0].slice(0,2);
     const postOf=actor=>actor.post||home(actor.role);
     const staffActors=()=>[...actors.values()].filter(a=>!a.visitor);
     function reset(now) {
+      round=visit=null;
       for(const [key,actor] of actors) {
         if(actor.visitor) { actors.delete(key); continue; }
         Object.assign(actor,{state:'idle',task:null,path:null,queue:[],lastBusy:now,u:home(actor.role)[0],v:home(actor.role)[1]});
       }
       credits.clear(); pendingCollections.clear();
       hasCustomerView=false;
+    }
+    // A round is a view of the current booking, never a queue of chores to replay.
+    // Spend the opening seconds at the first bank, then alternate as work advances.
+    function planRound() {
+      visit=null;
+      held=false;
+      const banks=view.towerBankCount;
+      const job=view.firstShift && location==='basement' && banks && actors.has('sysadmin') &&
+        view.customers?.jobs.find(j=>j.type==='lan' && j.crew==='sysadmin' && j.queuedBehind==null);
+      if(!job || job.phase==='prep') { round=null; return; }
+      if(job.phase==='paused') {
+        held=round?.id===job.id;
+        return;
+      }
+      if(job.phase!=='running' || !(job.secondsLeft>=3)) { round=null; return; }
+      if(!round || round.id!==job.id || round.banks!==banks) {
+        // A new bank earns its own visit only if there's time to check both.
+        round={id:job.id,banks,start:job.progress,seconds:job.secondsLeft};
+      }
+      const elapsed=(job.progress-round.start)*round.seconds/Math.max(.0001,1-round.start);
+      const leg=Math.floor((elapsed+6)/12);
+      if(banks===1 && leg>1) return;
+      const index=banks===2 && round.seconds>=10 ? leg%2 : 0;
+      const side=banks===2?'full':leg===0?'left':'right';
+      visit={kind:'tournament',id:'tower',job:job.id,index,side};
     }
     function sync(next,now) {
       const all={...next.machines,...next.coolers};
@@ -1666,7 +1694,11 @@
           actors.set(role,{role,u,v,state:'idle',task:null,path:null,queue:[],lastBusy:now,facing:1,walked:0});
         } else if(!(next.staff[role]>0)) actors.delete(role);
       }
-      if(moved) { location=next.location; counts=all; grids.clear(); floorPlan=''; reset(now); syncCustomers(next.customers,now); return; }
+      if(moved) {
+        location=next.location; counts=all; grids.clear(); floorPlan='';
+        reset(now); syncCustomers(next.customers,now); planRound();
+        return;
+      }
       for(const [id,n] of Object.entries(all)) {
         const before=counts[id]||0;
         if(n<=before || !slots[id]) continue;
@@ -1678,6 +1710,7 @@
       }
       counts=all;
       syncCustomers(next.customers,now);
+      planRound();
       // Paths are planned on a cached grid until the floor plan changes.
       const plan=Object.entries(all).filter(([id,n])=>n>0 && slots[id]).map(([id,n])=>id+Math.min(n,roomSlots(id,location).length))
         .concat(next.towerBankCount||0,['sibling',...crewRoles].filter(role=>next.staff[role]>0),next.plant?'plant':'',occupied().join('q')).join();
@@ -1809,6 +1842,7 @@
       return true;
     }
     function valid(task) {
+      if(task.kind==='tournament') return task.job===(held?round.id:visit?.job);
       if(task.kind==='greet') { const guest=actors.get('v'+task.ticket); return !!guest && !guest.leaving; }
       if(task.kind==='collect') return jobs.has(task.job) && actors.has('v'+task.job);
       if(task.kind==='setup') return jobs.has(task.job) && (counts[task.id]||0)>0;
@@ -1816,11 +1850,14 @@
     }
     function target(task) {
       if(task.kind==='greet' || task.kind==='collect') return customerSpots[location].reception;
-      return serviceSpot(task.id,task.index,view.towerBankCount,location);
+      const spot=serviceSpot(task.id,task.index,view.towerBankCount,location);
+      if(task.kind==='tournament' && task.side!=='full') spot[0]+=task.side==='left'?-12:12;
+      return spot;
     }
     // Setup lasts as long as the job's own preparation, at least a short check and at most
     // eight seconds. The job starts when the economy says so, wherever the walker is.
     function duration(task,now) {
+      if(task.kind==='tournament') return 3000;
       if(task.kind==='inspect') return CREW.inspectMs;
       if(task.kind==='greet' || task.kind==='collect') return CREW.greetMs;
       if(task.kind==='setup') return Math.max(CREW.checkMs,Math.min(CREW.setupMaxMs,task.endsAt-now));
@@ -1834,12 +1871,19 @@
       return null;
     }
     function begin(actor,now,still) {
-      const task=take(actor,now);
+      const task=take(actor,now) || (actor.role==='sysadmin' && visit);
       if(!task) return false;
+      if(!still && !head(actor,target(task))) {
+        // An unreachable detour must not erase the task the actor is doing.
+        return task.kind!=='tournament' && begin(actor,now,still);
+      }
       actor.task=task;
-      if(still) { actor.state='work'; actor.until=now+duration(task,now); return true; }
-      if(!head(actor,target(task))) { actor.task=null; return begin(actor,now,still); }
-      actor.state='walk';
+      // Preparation can end at exactly the first inspection spot.
+      if(still || (task.kind==='tournament' && actor.length<1)) {
+        actor.state='work';
+        actor.until=now+duration(task,now);
+        if(!still) face(actor,task);
+      } else actor.state='walk';
       return true;
     }
     function face(actor,task) {
@@ -1915,6 +1959,17 @@
           if(actor.state==='walk') { actor.state='work'; actor.until=now+duration(actor.task,now); }
           else if(actor.state==='return') actor.state='idle';
         }
+        if(actor.task?.kind==='tournament') {
+          // Installs and other bookings take the same worker straight from this
+          // position. The next visit will use the job's then-current progress.
+          if(plan && actor.queue.length && begin(actor,now,still)) continue;
+          if(held && actor.task.job===round.id) continue;
+          if(visit && actor.task.job===visit.job && actor.state==='work') {
+            const same=actor.task.index===visit.index && actor.task.side===visit.side;
+            const [u,v]=postOf(actor);
+            if(same && (still || actor.u!==u || actor.v!==v)) continue;
+          }
+        }
         if(actor.state==='idle') {
           if(!plan) continue;
           if(outside()<CREW.maxWalkers && begin(actor,now,still)) actor.walked=0;
@@ -1935,7 +1990,7 @@
             if(!begin(actor,now,still)) { if(still||atHome) { actor.task=null; actor.state='idle'; } else goHome(actor,now); }
           }
         } else if(actor.state==='return') {
-          if(plan && actor.queue.length && begin(actor,now,false)) continue;
+          if(plan && (actor.queue.length || (actor.role==='sysadmin' && visit)) && begin(actor,now,false)) continue;
           if(advance(actor,dt)) { actor.state='idle'; actor.lastBusy=now; }
         }
       }
@@ -1950,7 +2005,8 @@
         if(actor.visitor) bubble=actor.state==='work'?'handover':actor.state==='idle'&&!actor.leaving?'request':null;
         else if(actor.state==='work') {
           const kind=actor.task.kind;
-          bubble=kind==='collect'?(actors.get('v'+actor.task.job)?.state==='work'?'clipboard':'greet')
+          bubble=kind==='tournament'?(held?null:'clipboard')
+            :kind==='collect'?(actors.get('v'+actor.task.job)?.state==='work'?'clipboard':'greet')
             :kind==='inspect'?'inspect':kind==='greet'?'greet':kind==='setup'&&actor.role==='sysadmin'?'setup':actor.role==='manager'?'check':'install';
         }
         return {key:actor.key||actor.role,role:actor.role,sprite:actor.visitor?'visitor-'+actor.look:actor.role,
@@ -1961,7 +2017,9 @@
       });
     }
     const moving=()=>[...actors.values()].some(a=>a.state==='walk'||a.state==='return');
-    const busy=()=>[...actors.values()].some(a=>a.state!=='idle'||a.queue.length);
+    // Stationary checks advance on game ticks. Only travel needs animation frames.
+    const busy=()=>[...actors.values()].some(a=>a.queue.length ||
+      (a.task?.kind==='tournament'?a.state==='walk'&&!held:a.state!=='idle'));
     function startCollection(job,now) {
       const manager=actors.get('manager');
       if(!manager || !jobs.has(job.id) || !customerSpots[location]) return false;
@@ -1989,7 +2047,11 @@
       // A recently replaced customer can still be walking out of the last occupied spot.
       if(!startCollection(job,now)) pendingCollections.set(job.id,now);
     }
-    return {sync,credit,collect,step,poses,moving,busy,actors,grid:gridFor};
+    function attendedBank() {
+      const tech=actors.get('sysadmin');
+      return !held && tech?.state==='work' && tech.task?.kind==='tournament' ? tech.task : null;
+    }
+    return {sync,credit,collect,step,poses,moving,busy,actors,grid:gridFor,attendedBank};
   }
 
   function mount(container) {
@@ -2112,6 +2174,31 @@
     const room = container.parentElement;
     const motionPreference = matchMedia('(prefers-reduced-motion: reduce)');
     const towers = groups.get('tower');
+    let checkedBank=null, scanLight=null, scanStep=-1;
+    function showBankCheck() {
+      const visit=crew.attendedBank();
+      const bank=visit && towers.banks[visit.index];
+      if(checkedBank===bank && (!bank || bank.dataset.inspected===visit.side)) return;
+      if(checkedBank) {
+        delete checkedBank.dataset.inspected;
+        checkedBank.querySelector('.doll-bank-check').remove();
+        scanLight=null;
+      }
+      checkedBank=bank;
+      if(!bank) return;
+      bank.dataset.inspected=visit.side;
+      const panel=create('g',{class:'doll-bank-check','aria-hidden':'true'});
+      const start=visit.side==='right'?22:-2, width=visit.side==='full'?46:22;
+      // Light the top edge as well as the switch, above the operator's hands.
+      const top=visit.side==='right'?15:0, span=visit.side==='full'?28:13;
+      panel.innerHTML=tile(top,1,span,22,64.2,'#ffcc5888')
+        +face('front',top,23.2,64,rect(0,0,span,3,'#ffde68',.6))
+        +face('front',start,26.3,38,rect(0,0,width,6,'#413953',1)+rect(.6,.6,width-1.2,4.8,'#ffa72f',1)
+          +'<g class="doll-scan-light">'+rect(0,1,width*.26,4,'#fffbd2',1)+'</g>');
+      bank.append(panel);
+      scanLight=panel.querySelector('.doll-scan-light');
+      scanStep=-1;
+    }
     const laptops = groups.get('laptop');
     const playtest=window.GameChannel?.playtest;
     const cat=create('g',{'aria-hidden':'true'});
@@ -2178,6 +2265,13 @@
       nextAccentAt = now + 100;
       const still = motionPreference.matches || document.body.classList.contains('effects-reduced') ||
         document.body.classList.contains('effects-paused') || room.classList.contains('outside-view');
+      if(scanLight) {
+        const step=still || editing ? 3 : Math.floor(now/170)%7;
+        if(scanStep!==step) {
+          scanLight.setAttribute('transform','translate('+(1+step*(checkedBank.dataset.inspected==='full'?5.3:2.35))+' 0)');
+          scanStep=step;
+        }
+      }
       const fanPeriod = parseFloat(room.style.getPropertyValue('--fan-period')) || 1800;
       const fan = groups.get('fan').light;
       if (fan) {
@@ -2418,6 +2512,7 @@
       queueHit.setAttribute('aria-label',(count===1?'1 customer is':count+' customers are')+' waiting'+need+'. Open Customers.');
     }
     function paintCrew() {
+      showBankCheck();
       const present=new Set(), waiting=[];
       for(const pose of crew.poses()) {
         present.add(pose.key);
@@ -2947,14 +3042,17 @@
         }
         if(n>wanted && !(id in state.staff)){
           if(!g.badge){
-            const [u,v,z=0]=marks[0], [x,y]=floorPoint(u,v,z);
-            const offsets={laptop:[17,23],tower:[10,20],rack:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
-            const [dx,dy]=id==='laptop' && league>=0?[80,54]:offsets[id];
-            g.badge=create('g',{class:'doll-count',transform:'translate('+(x+dx)+' '+(y+dy)+')'});
+            g.badge=create('g',{class:'doll-count'});
             g.badge.append(create('rect',{x:-2,y:0,width:28,height:14,rx:6}),create('text',{x:12,y:10.7,'text-anchor':'middle'}));
             badges.append(g.badge);
           }
           const text='×'+(n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'k':n);
+          // A badge can outlast a change of furniture. Leave the front aisle clear.
+          const [x,y]=floorPoint(...marks[0]);
+          const offsets={laptop:league>=0?[80,54]:[17,23],tower:league>=0 && bankCount?[-18,51]:[10,20],
+            rack:[9,22],gpu:[14,23],ac:[7,17],fan:[1,19],liquid:[8,22],cluster:[9,24],mainframe:[7,24],exascale:[11,27]};
+          const [dx,dy]=offsets[id];
+          g.badge.setAttribute('transform','translate('+(x+dx)+' '+(y+dy)+')');
           g.badge.lastChild.textContent=text;
           const w=Math.max(28,6+text.length*6.6);
           g.badge.firstChild.setAttribute('width',w);g.badge.lastChild.setAttribute('x',w/2-2);
@@ -2996,7 +3094,7 @@
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
       const now=performance.now();
       ticketLabels=new Map((customers?.waiting||[]).map(t=>[t.id,t.label]));
-      crew.sync({location:state.location,machines:state.machines,coolers:state.coolers,staff:state.staff,towerBankCount,
+      crew.sync({location:state.location,machines:state.machines,coolers:state.coolers,staff:state.staff,towerBankCount,firstShift:playtest==='first-shift',
         sysadminEnabled:state.staff.sysadminEnabled!==false,heat:room.dataset.heat||'cool',plant:!!equipped.plant,customers},now);
       if(staffMarks.size || recentOrders.size || customers?.jobs.length) paintStaffMarks(customers,now);
       paintJobs(customers,now);
