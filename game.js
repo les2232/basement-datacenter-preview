@@ -673,8 +673,23 @@
   }
 
   let workstationOrdered = false;
-  let workstationReceiptTimer;
-  function revealLaptopPurchase(id, bought) {
+  let roomReceiptTimer;
+  function showRoomReceipt(text = '') {
+    const receipt = $('workstation-receipt');
+    setText(receipt, text);
+    clearTimeout(roomReceiptTimer);
+    roomReceiptTimer = text ? setTimeout(() => showRoomReceipt(), 4500) : null;
+  }
+  function revealRoomPurchase(id, bought) {
+    // The scenery follows ownership, but only a purchase reveals the
+    // room and announces the plans. Loading an older save stays quiet.
+    if (id === 'rack' && channel.playtest === 'first-shift' &&
+        RoomScene.basementFull(state.location, state.machines.rack) &&
+        !RoomScene.basementFull(state.location, state.machines.rack - bought)) {
+      revealRoomFromShop();
+      showRoomReceipt('Expansion plans!');
+      return;
+    }
     if (id !== 'laptop') return;
     const previousCount = state.machines.laptop - bought;
     const starting = startLaptopScreens(previousCount);
@@ -712,7 +727,7 @@
     purchaseLog(card, result);
     feel.spend(card.el, result.cost, card.kind === 'upgrade');
     feel.purchase(result.count);
-    revealLaptopPurchase(card.def.id, result.count);
+    revealRoomPurchase(card.def.id, result.count);
     if (backup && E.acceptCustomer(state, backup.id).ok) {
       log('Little Sibling started setting up the neighbour’s photo backup.', 'good');
       window.GameShell?.close();
@@ -765,7 +780,7 @@
     log(`${verb} ${itemName(card, shown.count)} with ${coolerList(coolersIn(shown.steps))} for ${exactMoney(result.cost)}.`, 'good');
     feel.spend(origin, result.cost, card.kind === 'upgrade');
     feel.purchase(result.purchases.reduce((n, p) => n + p.count, 0));
-    revealLaptopPurchase(card.def.id, shown.count);
+    revealRoomPurchase(card.def.id, shown.count);
     render();
     save();
     return result;
@@ -1310,6 +1325,7 @@
   let roomCustomerView = () => null;
   let roomIncome, roomPower, fanPeriodMs;
   function renderRoom(st) {
+    if (roomReceiptTimer && state.location !== 'basement') showRoomReceipt();
     const heat = st.throttle < 1 ? 'hot' : st.load >= .88 * st.freeLoad ? 'warm' : 'cool';
     if (el.room.dataset.heat !== heat) {
       el.room.dataset.heat = heat;
@@ -1334,10 +1350,7 @@
     dollhouse.render(state, stage, animate ? ROOM_DROP_LIMIT : 0, roomCustomerView(st), litLaptops, workstationOrdered);
     if (workstationOrdered) {
       workstationOrdered = false;
-      const receipt = $('workstation-receipt');
-      setText(receipt, '2× laptop earnings');
-      clearTimeout(workstationReceiptTimer);
-      workstationReceiptTimer = setTimeout(() => setText(receipt, ''), 4500);
+      showRoomReceipt('2× laptop earnings');
     }
     roomKey = state.location;
     animateStartingRoom = false;
@@ -2232,7 +2245,7 @@
         for (const item of bought.purchases) {
           const card = cards.find(card => card.kind === item.kind && card.def.id === item.id);
           purchaseLog(card, { cost: item.cost, count: item.count });
-          revealLaptopPurchase(item.id, item.count);
+          revealRoomPurchase(item.id, item.count);
         }
         render();
         save();
