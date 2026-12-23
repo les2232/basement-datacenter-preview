@@ -1339,17 +1339,26 @@
     return mat+at(ellipse(0,0,116,55,'url(#gold)'),92,190,10);
   }
 
-  function sleepingCat() {
+  function workshopCat(hot,ready) {
     // A folded towel on the washer keeps the cat visible behind both tower banks.
     const fur='#e88346', outline='#773f4a';
-    return at(ellipse(0,2,17,5,'#36142d78')
-      +traced('M-13 1q-4-14 11-13Q15-12 15 0Q4 8-13 1Z',fur,outline,1.5)
+    const eyes=hot ? traced('M-13-7l3 2-3 1m10-3-3 2 3 1','none','#492332',1.5)+ellipse(-8,-1,1.7,2,'#a93f4b')
+      : ready ? ellipse(-12,-5,1.5,2,'#492332')+ellipse(-4,-5,1.5,2,'#492332')
+      : traced('M-13-5q1 2 3 0M-6-5q1 2 3 0','none','#492332',1.3);
+    const sweat=hot ? traced('M-20-25q-10 11-5 15t8-1q3-4-3-14Z','#72e4ff','#244663',1.6)
+      +ellipse(-23,-14,1.5,2.2,'#efffff') : '';
+    const pose=traced('M-13 1q-4-14 11-13Q15-12 15 0Q4 8-13 1Z',fur,outline,1.5)
       +traced('M0 -11l-2 4M5 -10l-2 4','none','#ae4e32',2.2)
       +traced('M-15 -6l-1-9 5 4 6-1 5-3-1 9Q-1 3-9 2Q-18 2-15-6Z','#ffa657',outline,1.5)
-      +ellipse(-8,-2,5,3,'#ffe2bc')+traced('M-13-5q1 2 3 0M-6-5q1 2 3 0','none','#492332',1.3)
+      +ellipse(-8,-2,5,3,'#ffe2bc')+eyes+sweat
       +'<g class="doll-cat-tail">'+traced('M13-3Q21 2 16 9t4 8','none',outline,6)
-      +traced('M13-3Q21 2 16 9t4 8','none',fur,4)+'</g>',
-      20,193,48,1.14);
+      +traced('M13-3Q21 2 16 9t4 8','none',fur,4)+'</g>';
+    // The cat packs itself. The box and the sweat drop can appear together.
+    const box=ready ? traced('M-17-12H9l7-4v14L9 3h-26Z','#f8b258',outline)
+      +traced('M9-12l7-4v14L9 3Z','#bc6740',outline)
+      +traced('M-12-6h8v-3l6 5-6 5v-3h-8Z','#553046','none')
+      +rect(3,-12,4,7,'#61f3de')+ellipse(-12,-12,3,2,'#ffe2bc')+ellipse(-4,-12,3,2,'#ffe2bc') : '';
+    return at(ellipse(0,2,17,5,'#36142d78')+(ready?group(pose,'translate(0 -13)'):pose)+box,20,193,48,1.14);
   }
 
   function deskProp(loc,decor) {
@@ -2528,7 +2537,8 @@
       // Divide by a one-percent share of the goal so exact dollar milestones
       // such as $290,000 don't round down to 28% in floating point.
       const percent=packing?Math.min(100,Math.floor(state.lifetime/(window.Economy.CONFIG.moveGoal/100))):-1;
-      const ready=packing && window.Economy.canMove(state);
+      // A player can reach the move goal before installing all eight racks.
+      const ready=state.location==='basement' && window.Economy.canMove(state);
       if(percent===planPercent && ready===moveReady) return false;
       const advance=planPercent>=0 && (Math.floor(percent/25)>Math.floor(planPercent/25) || ready && !moveReady);
       planPercent=percent;
@@ -2658,8 +2668,8 @@
     }
     const laptops = groups.get('laptop');
     const playtest=window.GameChannel?.playtest;
-    const cat=create('g',{'aria-hidden':'true'});
-    let catTail=null, tailAngle=0, deskLight=null;
+    const cat=create('g',{'aria-hidden':'true','pointer-events':'none'});
+    let catTail=null, tailAngle=0, deskLight=null, rushing=false;
     let upperShelf=null;
     const siblingGroup=groups.get('sibling'), siblingRoute=createSiblingRoute();
     let siblingJob=null, stool=null, activeMonitor=null;
@@ -2753,7 +2763,7 @@
 
       // Stagger terminal output across the row on the same clock as the fan.
       if(screenBars.length) {
-        const beat=still || editing || document.hidden ? -1 : Math.floor(now/(laptopsThrottled?520:160))%6;
+        const beat=still || editing || document.hidden ? -1 : Math.floor(now/(laptopsThrottled?520:rushing?120:160))%6;
         if(screenBeat!==beat) {
           screenBeat=beat;
           if(deskLight) deskLight.setAttribute('transform','translate('+(2+Math.max(0,beat)*21)+' 0)');
@@ -2764,7 +2774,7 @@
         }
       }
 
-      const blinkPeriod = fanPeriod + 1000;
+      const blinkPeriod = (fanPeriod + 1000) * (rushing ? .7 : 1);
       const lit = still || now % blinkPeriod < blinkPeriod * .8;
       if (lit !== lightsOn) {
         circuit.style.opacity = lit ? '1' : '.48';
@@ -3542,6 +3552,27 @@
       }
       if(changed || doorChanged) background(state.location);
       if(updatePlan(state)) changed=true;
+      const hot=room.dataset.heat==='hot';
+      const reaction=league<0?'':moveReady?(hot?'moving-hot':'moving'):(hot?'hot':'sleeping');
+      if(reaction!==(cat.dataset.reaction||'')) {
+        cat.dataset.reaction=reaction;
+        if(reaction) {
+          cat.innerHTML=workshopCat(hot,moveReady);
+          if(!cat.parentNode) svg.insertBefore(cat,things);
+          catTail=cat.querySelector('.doll-cat-tail');
+          tailAngle=0;
+        } else {
+          cat.remove();
+          catTail=null;
+        }
+        changed=true;
+      }
+      const rush=state.active?.id==='rush';
+      if(rushing!==rush) {
+        rushing=rush;
+        frame.classList.toggle('doll-rushing',rush);
+        changed=true;
+      }
       if(locationChanged){
         if(state.location!=='warehouse') {
           paintNeighbour(null);
@@ -3558,15 +3589,6 @@
         for(const id of order) things.append(groups.get(id).node);
         // Rebuild the cooler at its new coordinates even if the count holds.
         groups.get('liquid').sprites.pop()?.remove();
-        if(league>=0) {
-          cat.innerHTML=sleepingCat();
-          svg.insertBefore(cat,things);
-          catTail=cat.querySelector('.doll-cat-tail');
-          tailAngle=0;
-        } else if(catTail) {
-          cat.remove();
-          catTail=null;
-        }
         recentOrders.clear();
         updateTargets(state.location);
         if(state.location==='mall'){
@@ -3688,7 +3710,7 @@
       }
       const screenCount=warehouse || state.location==='basement'?laptops.sprites.length:0;
       const litScreens=warehouse || litLaptops>=basementLaptops.length?screenCount:Math.min(screenCount,litLaptops);
-      const throttled = screenCount > 0 && room.dataset.heat === 'hot';
+      const throttled = screenCount > 0 && hot;
       if(upgraded && (!laptops.node.dataset.pace || laptopsThrottled!==throttled)) {
         laptops.node.dataset.pace=throttled?'throttled':'earning';
       }
@@ -3756,6 +3778,8 @@
           return labels[id]+(id in state.staff?' level ':' ×')+count;
         });
         if(flyerHeight) contents.push('Tournament Night flyer from the Gaming café');
+        if(reaction && (hot || moveReady)) contents.push('cat'+(hot?' sweating':'')+(moveReady?' in a moving box':''));
+        if(rushing) contents.push('rush job in progress');
         if(warehouse) contents.push('moving boxes unpacked at the loading bay, '+(warehousePro?'docked workstations':'workbench')+' wired for power');
         if(packing) contents.push('moving boxes and expansion plans for the next space, '+planPercent+'% of the move goal earned this run'+(moveReady?', ready to move out':''));
         if(league>0) contents.push(league===3?'League sign with a championship star':league===2?'League sign with a glowing trophy':'League sign with an unlit trophy');

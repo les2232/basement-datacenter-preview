@@ -21,6 +21,8 @@
   const firstShift = document.documentElement.dataset.playtest === 'first-shift';
   if (firstShift) {
     document.querySelector('.location-actions').append(id('customer-open'));
+    // Keep one guidance control, including its click handler and accessible description.
+    document.querySelector('.hud-job').before(id('next-step'));
     installWorkshopArt();
   }
 
@@ -93,6 +95,20 @@
   let lastShop = 'machine';
   let pointer = null;
   let switching = false;
+  const widthButton = id('sheet-width');
+  const board = document.querySelector('.game-board');
+  const widthKey = GameChannel.key('wide-shop');
+  function setShopWidth(expanded) {
+    board.classList.toggle('wide-shop', expanded);
+    widthButton.setAttribute('aria-pressed', String(expanded));
+    widthButton.querySelector('span').textContent = expanded ? 'Widen room' : 'Widen shop';
+  }
+  try { setShopWidth(localStorage.getItem(widthKey) === 'true'); } catch { /* Private storage. */ }
+  widthButton.addEventListener('click', () => {
+    const expanded = !board.classList.contains('wide-shop');
+    setShopWidth(expanded);
+    try { localStorage.setItem(widthKey, String(expanded)); } catch { /* Session only. */ }
+  });
   // Each panel (and each shop category) keeps its own scroll position, so
   // comparing a machine with a hire never sends the player back to the top.
   const positions = new Map();

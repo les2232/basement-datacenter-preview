@@ -35,6 +35,13 @@
 .doll-effect { position:absolute; display:block; pointer-events:none; }
 .doll-lights { position:absolute; inset:0; pointer-events:none; }
 .doll-led { border-radius:50%; background:#b8f8d3; }
+/* Rush lights use the existing room clock. Customer colours and heat-tinted
+   screens stay legible, including with the clock paused for reduced motion. */
+.doll-rushing .doll-lights:not(.doll-lights-job) .doll-led {
+  background:#fff4ae; box-shadow:0 0 4px 1px #ffa951;
+}
+.doll-rushing .bank-power-light { fill:#fff4ae; stroke:#f08a3c; stroke-width:1.6; }
+.doll-rushing [data-laptop-screen="lit"] .doll-screen-work rect { fill:#96421b; }
 /* The basement laptop's display supplies its steady light. A customer's
    existing coloured indicator still appears when a job uses the machine. */
 #room[data-location="warehouse"] .doll-lights:not(.doll-lights-job) .doll-laptop-led,

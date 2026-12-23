@@ -27,6 +27,7 @@
   const runStarBonus = () => '+' + percent.format(E.runReputationMultiplier(state) - 1);
 
   const channel = window.GameChannel;
+  const workshop = channel.playtest === 'first-shift';
   const SAVE_KEY = channel.saveKey;
   const SNAPSHOTS_KEY = channel.key('basement-datacenter-backups');
   const PREVIOUS_SAVE_KEY = channel.key('basement-datacenter-previous-save');
@@ -516,8 +517,8 @@
         acknowledge.hidden = true;
         acknowledge.setAttribute('aria-label', `Mark ${def.name} as seen`);
         const detail = make('details', 'item-details');
-        const detailLabel = make('summary', null, kind === 'staff' ? 'Role details' : 'Specs and payoff');
-        detailLabel.setAttribute('aria-label', `${detailLabel.textContent} for ${def.name}`);
+        const detailLabel = make('summary', null, kind === 'staff' ? 'Role details' : 'Details');
+        detailLabel.setAttribute('aria-label', `${kind === 'staff' ? 'Role details' : 'Specs and payoff'} for ${def.name}`);
         const detailText = make('p', 'card-info');
         detail.append(detailLabel, detailText);
         detail.addEventListener('toggle', () => {
@@ -533,6 +534,17 @@
         // scrolls away. Keep its live advice current until the whole row leaves.
         cardByRow.set(row, card);
         adviceObserver?.observe(row);
+        if (kind === 'cooler') {
+          // Cooling is a comparison between actual outcomes. Keep the unit
+          // specs and long-run payback in Details, beside the exact price.
+          const limit = make('span', 'card-league');
+          const remaining = make('span', 'card-remaining');
+          limit.hidden = remaining.hidden = true;
+          desc.after(limit);
+          shortfall.after(remaining);
+          detail.append(payback);
+          card.cooling = { limit, remaining };
+        }
         if (kind === 'machine' || kind === 'upgrade') {
           // What the purchase alone does to heat, in the collapsed advice line.
           card.heatNote = make('span', 'card-heat');
@@ -542,6 +554,11 @@
           card.bundle = make('button', 'card-bundle');
           card.bundle.type = 'button';
           card.bundle.hidden = true;
+          card.bundleTotal = make('span');
+          card.bundlePayback = make('span', 'bundle-payback');
+          card.bundlePayback.id = `bundle-payback-${kind}-${def.id}`;
+          card.bundle.setAttribute('aria-describedby', card.bundlePayback.id);
+          card.bundle.append(card.bundleTotal, card.bundlePayback);
           card.bundle.addEventListener('click', () => onBuyBundle(card));
           row.append(card.bundle);
         }
@@ -1082,9 +1099,11 @@
     }
     if (refresh || (showDetails && shopDetailsPending)) refreshShopCards(st, showDetails);
     renderUnlockTeaser(nextUnlock);
-    if (!refresh && shopMoney === state.money && shopQuantity === quantity) return;
+    if (!refresh && shopMoney === state.money && shopQuantity === quantity && activeShopTab !== 'cooler') return;
     shopMoney = state.money;
     shopQuantity = quantity;
+    // A booking can reserve or release production even if no cash changed.
+    const limit = activeShopTab === 'cooler' ? shopLeagueLimit() : null;
 
     for (const card of revealedCards) {
       if (card.kind !== activeShopTab) {
@@ -1144,6 +1163,7 @@
         card.lastShortfall = card.lockedText = card.fraction = null;
       }
       if (card.milestoneHit) renderMilestoneHit(card, quote, locked);
+      if (card.cooling) renderCoolingPreview(card, quote, status, st, limit);
       if (locked) {
         const text = E.requirementText(state, status.blocker, card.ownedCount);
         if (card.lockedText !== text) {
@@ -1163,6 +1183,44 @@
         card.fill.style.transform = `scaleX(${fraction / 1000})`;
       }
     }
+  }
+
+  function shopLeagueLimit() {
+    if (state.location !== 'basement' || !state.customers?.enabled) return null;
+    const match = E.LEAGUE_CONTRACTS.find(def => state.customers.jobs.some(job => job.type === def.id));
+    return (match || E.leagueQuote(state)?.def)?.needs.maxLoad ?? null;
+  }
+
+  function renderCoolingPreview(card, quote, status, st, limit) {
+    const { remaining, limit: target } = card.cooling;
+    const ready = status.status === 'ready';
+    setHidden(remaining, !ready);
+    if (ready) setText(remaining, `${money(state.money - quote.total)} left`);
+    if (status.status === 'locked' || !quote.count) {
+      setText(card.desc, describe(card, st));
+      setHidden(target, true);
+      return;
+    }
+
+    // Project the selected quantity without buying it. The HUD uses spot
+    // income: reserved machine time and resumed customer jobs both matter.
+    // The payback quote also counts recent manual taps, so it is not the HUD delta.
+    const id = card.def.id;
+    const after = E.stats({ ...state, coolers: { ...state.coolers, [id]: quote.owned + quote.count } });
+    const gain = after.spotIncome - st.spotIncome;
+    const effect = Math.abs(gain) < .005 ? 'Income unchanged' :
+      (gain > 0 ? '+' : '−') + rate(Math.abs(gain));
+    const over = limit != null && after.load > limit + 1e-9;
+    const heat = Math.round(after.load * 100);
+    // A fractional excess still blocks booking, even if the HUD rounds down.
+    const display = over && heat === limit * 100 ? '>' + heat : heat;
+    setText(card.desc, `Heat → ${display}% · ${effect}`);
+    setHidden(target, limit == null);
+    if (limit == null) return;
+    const gap = heat - Math.round(limit * 100);
+    const threshold = `${Math.round(limit * 100)}% league limit`;
+    setText(target, over ? `${gap || '<1'} ${gap > 1 ? 'pts' : 'pt'} over ${threshold}` : `✓ Meets ${threshold}`);
+    target.classList.toggle('over-limit', over);
   }
 
   // The highest ownership milestone the selected quantity would reach, if any.
@@ -1239,9 +1297,10 @@
       const selectedCount = quoteFor(card, card.ownedCount).count;
       const count = selectedCount || 1;
       const quote = E.purchaseQuote(state, card.kind, card.def.id, count, tapsPerSecond);
-      // Payback is advice about a purchase plan: for a machine it may include cooling
-      // that a tap on the card does not buy. Its qualifiers stay with the estimate.
-      let payback = E.formatPayback(quote?.paybackSeconds);
+      // When cooling is bundled, show payback on the bundle that earns it,
+      // using that button's own Max count rather than the solo quantity.
+      if (card.heatNote) renderHeatAdvice(card, count, tapsPerSecond);
+      let payback = card.bundleQuote ? '' : E.formatPayback(quote?.paybackSeconds);
       if (payback && selectedCount === 0) payback += ' for one';
       if (payback && card.heatNote && quote.steps.length > count) payback += ' with cooling';
       // A cooling upgrade at full speed earns nothing directly but replaces coolers.
@@ -1254,7 +1313,6 @@
       setText(card.eta, eta);
       setHidden(card.payback, !payback);
       setHidden(card.eta, !eta);
-      if (card.heatNote) renderHeatAdvice(card, count, tapsPerSecond);
     }
   }
 
@@ -1280,7 +1338,8 @@
     if (!bundle) return;
     const short = state.money < bundle.cost;
     const quantityLabel = bundle.count > 1 ? `×${bundle.count} ` : '';
-    setText(card.bundle, `With cooling ${quantityLabel}· ${money(bundle.cost, 'ceil')}`);
+    setText(card.bundleTotal, `With cooling ${quantityLabel}· ${money(bundle.cost, 'ceil')} total`);
+    setText(card.bundlePayback, E.formatPayback(bundle.paybackSeconds));
     card.bundle.setAttribute('aria-disabled', String(short));
     card.bundle.classList.toggle('short', short);
     const what = `${itemName(card, bundle.count)} with ${coolerList(coolersIn(bundle.steps))}`;
@@ -1680,7 +1739,15 @@
     const amount = Math.floor(Math.min(goal.current, goal.target));
     const title = saleBar ? `Sell now for +${goal.pendingStars.toLocaleString('en-US')} stars` :
       `${firstMove ? 'Move out' : relocating ? 'Expand' : 'Sell the startup'}: ${exactMoney(amount)} / ${shortMoney(goal.target)} this run`;
-    setText(el.goalTitle, title);
+    // Readiness follows earnings this run, not the player's bank balance or the
+    // League heat limit. Never show a rounded-up goal amount before it unlocks.
+    const moveReady = relocating && goal.ready;
+    const perkBlocked = relocating && state.perkChoicePending;
+    const earned = shortMoney(goal.target) + ' earned this run';
+    const moveTitle = moveReady ? '✓ ' + earned :
+      perkBlocked ? 'Choose a perk before moving' :
+      'Move out · ' + exactMoney(amount) + ' of ' + shortMoney(goal.target) + ' earned this run';
+    setText(el.goalTitle, moveReady || perkBlocked || (firstMove && workshop) ? moveTitle : title);
     let detail = '';
     if (selling && goal.nextStarAt) {
       const sale = saleBar ? '' : `Sell for +${goal.pendingStars.toLocaleString('en-US')} stars · `;
@@ -1697,7 +1764,6 @@
     setFill(el.goalFill, goal.progress);
     const pct = String(Math.floor(goal.progress * 100));
     if (el.goalTrack.getAttribute('aria-valuenow') !== pct) el.goalTrack.setAttribute('aria-valuenow', pct);
-    const moveReady = relocating && goal.ready;
     setText(el.moveBtn, firstMove ? 'Move out' : 'Expand');
     setHidden(el.moveBtn, !moveReady);
     setHidden(el.sellBtn, !selling);
@@ -1716,7 +1782,7 @@
         log(`Board challenge complete: ${challenge.name}. ${challenge.reward}`, 'big');
       }
     }
-    el.moveBtn.classList.toggle('awaiting-tap', moveReady && !state.flags[firstMove ? 'moveChoiceSeen' : 'expandChoiceSeen:' + E.nextStage(state).number]);
+    el.goal.classList.toggle('move-ready', moveReady);
     if (selling && el.modal.open && saleQuote?.isConnected) renderSaleQuote();
     if (moveReady && !previousMoveReady) feel.move(firstMove ? 'Move-out unlocked!' : 'A new site is available!');
     previousMoveReady = moveReady;
@@ -1768,9 +1834,24 @@
     // A new page, an imported save or a Tips change is not news; only changes during play are announced.
     const quiet = nextStepFor !== state || nextStepKey === undefined;
     nextStep = step;
+    if (workshop) {
+      const danger = !lastStats.fireImmune && lastStats.load >= E.FIRE.dangerLoad;
+      setText($('heat-label'), danger ? 'Fire risk' : 'Heat');
+      $('heat-chip').setAttribute('aria-label', (danger ? 'Fire risk. ' : '') + 'Heat and power, ' + $('heat-percent').textContent);
+    }
     setHidden(nextStepUI.box, !step);
     if (step) {
       const copy = nextStepCopy(step);
+      if (workshop && step.id === 'heat') {
+        if (step.action === 'power') {
+          const heat = Math.ceil(step.power.load * 100 - 1e-7);
+          copy.text = 'Free · Heat → ' + heat + '%';
+        } else {
+          copy.text = 'Losing ' + rate(step.loss);
+        }
+      } else if (workshop && step.id === 'power-up') {
+        copy.text = 'Free · +' + rate(step.gain);
+      }
       nextStepUI.box.dataset.step = step.id;
       setText(nextStepUI.text, copy.text);
       setText(nextStepUI.action, copy.action);
@@ -2324,7 +2405,6 @@
     const next = E.nextStage(state);
     const first = next.number === 2;
     state.flags[first ? 'moveChoiceSeen' : 'expandChoiceSeen:' + next.number] = true;
-    el.moveBtn.classList.remove('awaiting-tap');
     save();
     const ids = E.moveDestinations(state);
     const body = [para(first
@@ -3443,7 +3523,13 @@
       customerDesk.update(true);
       save();
     });
-    desk.append(goal, header, orders, choices, rematch);
+    // At a wide counter the shop is already on screen. Replace two competing
+    // one-click cooler purchases with a link to compare the actual quotes.
+    const compare = make('button', 'compare-cooling');
+    compare.type = 'button';
+    compare.hidden = true;
+    compare.addEventListener('click', () => revealShopRow('cooler'));
+    desk.append(goal, header, orders, choices, compare, rematch);
     document.querySelector('.room-stage').after(desk);
     let receipt, shown = [];
     const seconds = n => Number.isFinite(n) ? Math.ceil(n) + 's' : 'Paused';
@@ -3724,7 +3810,15 @@
         setText(pay, '+' + money(view.pay));
         fill.style.transform = 'scaleX(' + view.progress + ')';
       });
-      paintChoices(offers(st, jobs, invite));
+      const suggestions = offers(st, jobs, invite);
+      const onlyCooling = !goal.hidden && suggestions.length > 0 && suggestions.every(o => o.kind === 'cooler');
+      choices.classList.toggle('cooling-only', onlyCooling);
+      setHidden(compare, !onlyCooling);
+      if (onlyCooling) {
+        const best = suggestions[0];
+        setText(compare, best.name + ' · ' + best.price + ' · ' + best.detail + '   ›   Compare cooling');
+      }
+      paintChoices(suggestions);
     }
     return { update, tell, photoIcon: shiftIcon('photos', 'sync-icon') };
   }
@@ -5322,6 +5416,18 @@
 
   function createNewsAndTips() {
     const ticker = $('news-ticker'), headline = $('news-headline'), clip = headline.parentElement;
+    const label = ticker.querySelector('.news-label');
+    // Reuse the existing pausable ticker. React once to a change, then let
+    // ordinary headlines resume instead of adding another banner to the room.
+    function momLine(st) {
+      if (!workshop || state.location !== 'basement') return '';
+      if (!st.fireImmune && st.load >= E.FIRE.dangerLoad) return '“Is that a computer or a space heater?”';
+      if (E.canMove(state)) return '“I saved the good boxes for your move.”';
+      if (state.active?.id === 'rush') return '“You’re paying the electric bill this month.”';
+      if (st.throttle < 1) return '“The cat just moved closer to the fan.”';
+      return '';
+    }
+    let lastLine = '';
     const bubble = $('first-tip'), tipText = $('first-tip-text'), announce = $('tip-announcement');
     const recent = [], queue = new Map();
     const historyKey = channel.key('basement-datacenter.news-history');
@@ -5387,6 +5493,7 @@
     }
     function rotate() {
       if (!state || !tickerOn()) return;
+      setText(label, 'News');
       const now = performance.now();
       running = E.pickHeadline(state, recent, { hour: new Date().getHours(), throttled: (lastStats?.throttle ?? 1) < 1,
         milestone: now - lastMilestone < E.NEWS.recentEventMs, afterSale: now - lastSale < E.NEWS.recentEventMs,
@@ -5469,6 +5576,16 @@
       if (runs < state.runs) lastSale = now;
       runs = state.runs;
       if (tickerOn()) {
+        const line = momLine(st);
+        if (line !== lastLine && now >= pauseUntil) {
+          lastLine = line;
+          if (line) {
+            running = { text: line };
+            setText(label, 'Mom');
+            setText(headline, line);
+            playHeadline();
+          } else if (label.textContent === 'Mom') rotate();
+        }
         if (mode !== (feel.reduced() ? 'fade' : 'scroll')) playHeadline();
         syncPlayback();
       }

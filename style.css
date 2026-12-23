@@ -1443,3 +1443,97 @@ body.effects-reduced #moment-banner.sale-moment { transition: opacity .18s ease-
   .trophy-tabs { padding-inline: 8px; }
   .trophy-view { padding: 10px; }
 }
+
+/* Shop: compact category picker, live purchase outcomes and separate actions. */
+#sheet-scroll #sheet-shop .shop-controls {
+  gap: .35rem;
+  padding-block: .35rem .45rem;
+  border-color: var(--quiet-line);
+}
+#sheet-shop #shop-tabs {
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: var(--r2);
+  padding: 2px;
+}
+#sheet-shop #shop-tabs button {
+  border: 0;
+  border-radius: var(--r1);
+  font-size: clamp(.75rem, 3.5cqi, var(--type-sm));
+}
+#sheet-shop #shop-tabs button[aria-selected=true] {
+  color: var(--ink);
+  background: var(--paper, var(--text));
+  font-weight: 750;
+}
+#sheet-shop #shop-tabs [aria-selected=true] .shop-tab-star { color: var(--ink); }
+#sheet-scroll #sheet-shop .quantity-options { max-width: none; }
+#sheet-scroll #sheet-shop .card-row { border-color: var(--line); }
+#sheet-scroll #sheet-shop .card {
+  min-height: 56px;
+  padding-block: .5rem;
+  column-gap: .4rem;
+  border-radius: var(--r1);
+}
+#sheet-scroll #sheet-shop .card-symbol { align-self: center; padding: 0 0 .25rem; }
+#sheet-scroll #sheet-shop .card .card-price { padding-left: .35rem; border-left: 0; }
+#sheet-scroll #sheet-shop .card-advice:has(> span:not([hidden])) { line-height: 1.3; }
+#sheet-scroll #sheet-shop .card-advice:not(:has(> span:not([hidden]))) { display: none; }
+#sheet-shop :is(.card-remaining, .card-league, .item-details .card-payback) {
+  color: var(--accent);
+  font: 550 var(--type-xs)/1.35 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+#sheet-shop .card-remaining { grid-row: 2; color: var(--muted); }
+#sheet-shop .card-league.over-limit { color: var(--hot); }
+#sheet-shop .item-details .card-payback:not([hidden]) {
+  display: block;
+  padding: 0 .75rem .6rem 2.75rem;
+}
+
+/* On bundled rows the top hit area buys the item by itself. Keep Details
+   and the all-in price side by side without overlapping their hit areas. */
+#sheet-scroll #sheet-shop .card-row:has(> .card-bundle:not([hidden])) .card.affordable .card-cost::before {
+  content: 'Buy solo';
+  display: block;
+  font-size: var(--type-xs);
+  color: var(--muted);
+}
+#sheet-scroll #sheet-shop .card-row > .card-bundle {
+  max-width: min(17rem, calc(100cqi - 6rem));
+  margin: 0 .25rem .35rem 0;
+  padding: .15rem .45rem;
+}
+#sheet-shop .card-bundle .bundle-payback:not(:empty) {
+  display: block;
+  color: var(--muted);
+  font-weight: 450;
+}
+#sheet-scroll #sheet-shop .item-details summary {
+  width: max-content;
+  padding-inline: .75rem;
+}
+
+/* When the panel has room, put the disclosure beside the purchase rather
+   than spending a second 44px row. Open specs still use the whole width. */
+@container shop (min-width: 340px) {
+  #sheet-scroll #sheet-shop .card-row:not(:has(> .card-bundle:not([hidden]))) {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+  #sheet-scroll #sheet-shop .card-row:not(:has(> .card-bundle:not([hidden]))) > .card { grid-column: 1; }
+  #sheet-scroll #sheet-shop .card-row:not(:has(> .card-bundle:not([hidden]))) .item-details { position: static; }
+  #sheet-scroll #sheet-shop .card-row:not(:has(> .card-bundle:not([hidden]))) summary {
+    position: absolute;
+    right: 0;
+    top: .35rem;
+    width: 44px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    font-size: 0;
+  }
+  #sheet-scroll #sheet-shop .card-row:not(:has(> .card-bundle:not([hidden]))) summary::before {
+    width: .5rem;
+    height: .5rem;
+  }
+}

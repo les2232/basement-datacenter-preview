@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="design-assets.css">
-  <link rel="stylesheet" href="room-scene.css?v=032eeff6dcef44b973c12d5be6f72f4f5536495f">
-  <link rel="stylesheet" href="shell.css?v=032eeff6dcef44b973c12d5be6f72f4f5536495f">
+  <link rel="stylesheet" href="room-scene.css?v=30f1f6b1b2068b19d19ce897226a4583232d8efd">
+  <link rel="stylesheet" href="shell.css?v=30f1f6b1b2068b19d19ce897226a4583232d8efd">
 </head>
 <body class="game-screen">
   <main class="layout">
@@ -28,7 +28,7 @@
       <div class="income"><span class="hud-label">Income</span><strong id="income">$0/s</strong><span id="cooling-gain" role="status" aria-label="Income gained from the Box Fan" aria-atomic="true"></span><span id="tap-boost" hidden></span><span class="news-sr" id="income-source">from machines</span><span id="income-flow" aria-hidden="true"></span></div>
       <div class="heat-chip-wrap">
         <button type="button" id="heat-chip" aria-controls="thermal-panel" aria-expanded="false" aria-label="Heat and power">
-          <span class="heat-caption"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-heat"></use></svg> Heat <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-chevron"></use></svg></span><strong id="heat-percent">0%</strong><span class="bar"><span class="bar-fill" id="heat-fill"></span></span>
+          <span class="heat-caption"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-heat"></use></svg> <span id="heat-label">Heat</span> <svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-chevron"></use></svg></span><strong id="heat-percent">0%</strong><span class="bar"><span class="bar-fill" id="heat-fill"></span></span>
           <span id="fireproof-badge" class="signature-chip" hidden>Fireproof</span>
         </button>
         <div id="thermal-panel" hidden>
@@ -174,7 +174,14 @@
       <aside id="game-sheet" aria-labelledby="sheet-title" data-sheet="shop" data-size="half">
         <header class="sheet-head">
           <button type="button" id="sheet-grip" aria-label="Expand panel"><span></span></button>
-          <div class="sheet-heading"><h2 id="sheet-title" tabindex="-1">Shop</h2><button type="button" id="sheet-close" aria-label="Close panel"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-close"></use></svg></button></div>
+          <div class="sheet-heading">
+            <h2 id="sheet-title" tabindex="-1">Shop</h2>
+            <button type="button" id="sheet-width" aria-pressed="false" aria-controls="game-sheet">
+              <svg class="ui-icon" aria-hidden="true" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="18" height="14" rx="2"/><path d="M8 1v14"/></svg>
+              <span>Widen shop</span>
+            </button>
+            <button type="button" id="sheet-close" aria-label="Close panel"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-close"></use></svg></button>
+          </div>
         </header>
         <div id="sheet-scroll">
           <section id="sheet-shop">      <div class="panel shop">
@@ -460,13 +467,13 @@
   <div id="fire-flash" aria-hidden="true" hidden></div>
 
   <script src="ads-config.js"></script>
-  <script src="economy.js?v=032eeff6dcef44b973c12d5be6f72f4f5536495f"></script>
+  <script src="economy.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
   <script src="backup.js"></script>
-  <script src="preview.js?v=032eeff6dcef44b973c12d5be6f72f4f5536495f"></script>
+  <script src="preview.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
   <script src="icons-ui.js"></script>
-  <script src="room-scene.js?v=032eeff6dcef44b973c12d5be6f72f4f5536495f"></script>
-  <script src="room-snapshot.js?v=032eeff6dcef44b973c12d5be6f72f4f5536495f"></script>
-  <script src="shell.js?v=032eeff6dcef44b973c12d5be6f72f4f5536495f"></script>
-  <script src="game.js?v=032eeff6dcef44b973c12d5be6f72f4f5536495f"></script>
+  <script src="room-scene.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
+  <script src="room-snapshot.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
+  <script src="shell.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
+  <script src="game.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
 </body>
 </html>
