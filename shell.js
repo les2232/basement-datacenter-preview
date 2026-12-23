@@ -19,7 +19,48 @@
   updates.tabIndex = 0;
   const homes = new Map();
   const firstShift = document.documentElement.dataset.playtest === 'first-shift';
-  if (firstShift) document.querySelector('.location-actions').append(id('customer-open'));
+  if (firstShift) {
+    document.querySelector('.location-actions').append(id('customer-open'));
+    installWorkshopArt();
+  }
+
+  // Use the sleeping basement cat for the sign. Keep the original controls,
+  // tab names and notification dots when changing the artwork.
+  function installWorkshopArt() {
+    const svg = (size, art) => '<svg aria-hidden="true" focusable="false" viewBox="0 0 '+size+'" xmlns="http://www.w3.org/2000/svg" fill="none" stroke="#192f2b" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">'+art+'</svg>';
+    const logo = document.querySelector('.brand-mark');
+    logo.innerHTML = svg("54 46", `
+      <path fill="#dfc390" d="M6 17h36l6 4v17l-5 4H6z"/>
+      <rect x="4" y="16" width="38" height="26" rx="3" fill="#fff1ce"/>
+      <rect x="8" y="20" width="24" height="17" rx="2.5" fill="#2b5249"/>
+      <path d="m13 25 3 3-3 3" stroke="#a8e1ac" stroke-width="2.3"/>
+      <path class="cursor" d="M20 31h5" stroke="#a8e1ac" stroke-width="2.3"/>
+      <path d="M36 22h2m-2 3h2m-2 3h2"/>
+      <circle cx="37" cy="35" r="2" fill="#e66b38"/>
+      <path d="M20 16c3-9 7-12 15-12 6 0 10 4 10 10l-4 2Z" fill="#ff9b49"/>
+      <path d="M29 6l1 3m4-4 1 3" stroke="#b74923" stroke-width="2"/>
+      <path d="M9 9 8 2l6 4q4-1 6 0l6-4-1 7q4 10-9 10C8 19 5 15 9 9Z" fill="#ffa24e"/>
+      <path d="M13 16q3-5 8 0" stroke="#ffe2b1" stroke-width="3"/>
+      <path d="m11 12 2 1 2-1m4 0 2 1 2-1m-7 3h1"/>
+      <path d="M41 12c10 2 3 13 9 15" stroke-width="7.7"/>
+      <path d="M41 12c10 2 3 13 9 15" stroke="#ff9b49" stroke-width="4.5"/>
+      <path d="m45 18 3-1m-2 5 3-1" stroke="#b74923"/>
+      <path d="M6 42h37" stroke="#85af95" stroke-width="1"/>
+    `);
+    const title = document.querySelector('.brand');
+    title.innerHTML = '<span>Mom,</span> It’s a Startup';
+    const mini = {
+      shop:'<path d="M4 10v10h16V10" fill="#fef1cb"/><path d="M2 9 5 3h14l3 6c0 4-5 4-5 1-1 3-4 3-5 0-1 3-5 3-5 0 0 3-5 3-5-1Z" fill="#f68747"/><path d="M8 20v-5h4v5m3-5h2" fill="#95c7af"/>',
+      staff:'<path d="M9 20c0-8 0-9 6-9s7 3 7 9Z" fill="#ffac59"/><circle cx="16" cy="8" r="4" fill="#fff1cf"/><path d="M2 21c0-5 2-7 7-7s7 3 7 7Z" fill="#7bb79e"/><circle cx="9" cy="10" r="4.5" fill="#fff3da"/><path d="M5 9q4 1 6-3l2 3"/>',
+      goals:'<rect x="4" y="4" width="16" height="18" rx="1.8" fill="#ed955b"/><path d="M7 7h10v12H7Z" fill="#fff6d3" stroke="none"/><path d="M9 2h6v5H9z" fill="#91baa0"/><path d="m9 13 2 2 4-4"/>',
+      stats:'<path d="M3 20v-7h4v7m3 0V9h4v11" fill="#80b79c"/><path d="M17 20V4h4v16" fill="#ff9357"/><path d="M2 20h20"/>'
+    };
+    for(const [key,art] of Object.entries(mini)){
+      const el = document.querySelector('[data-open-sheet="'+key+'"] svg');
+      if (el) el.outerHTML = svg("24 24",art);
+    }
+  }
+
   function moveControl(node, parent) {
     const home = document.createComment(node.id || node.className);
     node.before(home); homes.set(node, home); parent.append(node);

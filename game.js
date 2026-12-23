@@ -3413,7 +3413,7 @@
   // A room-side counter for the first shift. Only the short-lived receipt belongs
   // to the view. The same orders, inventory and cash are used by Customers and Shop.
   function createShiftDesk(accept, announce) {
-    document.querySelector('meta[name="theme-color"]').content = '#12132e';
+    document.querySelector('meta[name="theme-color"]').content = '#152c29';
     const bonus = make('span');
     bonus.id = 'workstation-receipt';
     bonus.setAttribute('role', 'status');

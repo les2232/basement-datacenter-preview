@@ -531,48 +531,141 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
 .compact-play .room-updates .incident { position:relative; inset:auto; width:100%; max-height:none; margin:.25rem 0; }
 .compact-play .room-updates #news-ticker { width:100%; }
 
-/* First shift at dusk. Keep the rest of the preview rounds on the original theme. */
-[data-playtest=first-shift] {
-  --bg:#101126; --panel:#21203f; --panel-2:#302e54; --selected:#413866;
-  --text:#fff8ec; --muted:#c4c2e1; --line:#504d79; --quiet-line:#393761;
-  --accent:#71f0bd; --cool:#8adfff; --gold:#ffd073; --ink:#241734; --warn:#ffa558; --hot:#ff9387;
-  --r1:9px; --r2:14px; --r3:17px;
+/* First shift only, Workshop theme.
+   The cat on the washing machine gets the storefront sign. Pale instrument
+   panels, enamel switches, a cutting mat and the neighbour's paper receipt. */
+html[data-playtest=first-shift] {
+  --bg:#142a28; --panel:#203a37; --panel-2:#2c4943; --selected:#325a4c;
+  --text:#fbefd3; --muted:#c4d2c3; --line:#527166; --quiet-line:#38534a;
+  --accent:#a8e3b0; --accent-dim:#55755c; --gold:#ffb36c; --warn:#ffb15e;
+  --cool:#8ce0d6; --hot:#ff9681; --ink:#1d2d25;
+  --paper:#fbebc6; --typewriter:'Lucida Console',Consolas,monospace;
+  --r1:4px; --r2:6px; --r3:8px;
 }
-[data-playtest=first-shift] .game-screen {
-  background:radial-gradient(ellipse at 33% 24%,#35265e,transparent 60%),linear-gradient(#161630,#0f1024 90%);
+html[data-playtest=first-shift] body.game-screen {
+  background:radial-gradient(#d3cc9a0b .85px,transparent 1.05px) 1px 2px / 5px 5px,var(--bg);
 }
-[data-playtest=first-shift] .topbar { padding-block:.25rem; }
-[data-playtest=first-shift] .brand { color:#fff1d8; font-weight:900; font-stretch:78%; text-shadow:0 2px #76457d; letter-spacing:-.01em; }
-[data-playtest=first-shift] .brand-mark {
-  color:#88ffda; background:linear-gradient(130deg,#504182,#2b2955); border-color:#8f82d2;
-  border-radius:7px; box-shadow:inset 0 -3px #282347;
+[data-playtest=first-shift] .identity { gap:7px }
+[data-playtest=first-shift] .identity .brand-mark {
+  background:none; box-shadow:none; border:0; width:46px; height:40px;
 }
-[data-playtest=first-shift] #preview-badge {
-  color:#d9c7ff; font-size:.62rem; border:0; background:#4a3878; font-weight:730; border-radius:5px; padding:.28rem .36rem;
+[data-playtest=first-shift] .brand-mark svg { width:100%; height:auto; overflow:visible }
+[data-playtest=first-shift] .game-screen .identity .brand {
+  color:#ffedc9; font-size:clamp(1.25rem,5.7vw,2.1rem);
+  font-weight:900; font-stretch:75%; text-transform:none; word-spacing:.055em; letter-spacing:-.028em;
+  text-shadow:0 2px #0d1814; transform:skew(-7deg); white-space:nowrap;
 }
-[data-playtest=first-shift] #achievements-btn { color:var(--gold); }
-[data-playtest=first-shift] .hud {
-  border:1px solid #514d81; border-radius:14px; margin-bottom:.45rem;
-  background:linear-gradient(125deg,#2b2d57,#252244); box-shadow:inset 0 1px #69698c44,0 3px 0 #0d0c20;
+[data-playtest=first-shift] .brand span { color:#ffa357; margin-right:.065em }
+@keyframes workshop-cursor { 0%,54%{opacity:1} 55%,100%{opacity:.16} }
+@media (prefers-reduced-motion:no-preference) {
+  [data-playtest=first-shift] body:not(.effects-reduced):not(.effects-paused) .brand-mark .cursor {animation:workshop-cursor 1.65s steps(1,end) infinite}
 }
-[data-playtest=first-shift] .hud :is(#money,#income,#heat-percent) { font-weight:800; font-stretch:92%; letter-spacing:-.03em; }
-[data-playtest=first-shift] :is(.hud-label,.heat-caption,.room-kicker) { font-weight:750; color:#c4c3ea; font-size:.625rem; }
-[data-playtest=first-shift] .hud #money { color:#98f9be; }
-[data-playtest=first-shift] .hud #income { color:#74e6e4; font-size:clamp(.98rem,2.3vw,1.5rem); }
-[data-playtest=first-shift] #heat-percent { font-size:1rem; color:#ffb568; }
-[data-playtest=first-shift] #heat-chip:has(.hot) #heat-percent { color:var(--hot); }
-[data-playtest=first-shift] #heat-chip .bar { border-radius:5px; overflow:hidden; height:4px; }
-[data-playtest=first-shift] .hud-job .job-btn {
-  color:#431f2f; background:linear-gradient(#ffdf84,#ffaf4f); border:1px solid #ffde96;
-  box-shadow:0 3px #ae583e,0 5px 7px #160e33; border-radius:12px;
+[data-playtest=first-shift] .identity #preview-badge {
+  color:#d4dcc6; background:transparent; border:1px solid #749182; font:600 .57rem/1.12 var(--typewriter);
+  text-transform:uppercase; border-radius:2px; padding:3px 4px; transform:rotate(-4deg); margin-left:4px;
 }
-[data-playtest=first-shift] .room-panel { background:#1b1b39; border-color:#46446c; box-shadow:0 4px 0 #0d0d22; }
-[data-playtest=first-shift] .scene-heading { background:linear-gradient(120deg,#332e57,#262043); border-bottom:0; }
-[data-playtest=first-shift] :is(#customer-open,#location-map,#decorate-btn) {
-  background:#2d2b50; border:1px solid #514e7b; color:#ccc6ff; border-radius:10px;
+@media(max-width:390px){
+  [data-playtest=first-shift] .identity {gap:4px}
+  [data-playtest=first-shift] .identity .brand-mark{width:33px;height:32px}
+  [data-playtest=first-shift] .game-screen .identity .brand{font-size:5.17vw;font-stretch:70%}
+  [data-playtest=first-shift] .identity #preview-badge{font-size:.51rem;padding:2px}
 }
-[data-playtest=first-shift] #customer-open { color:#ffe1a1; border-color:#756082; font-weight:780; }
-[data-playtest=first-shift] .scene-heading h2 { font-weight:810; color:#ffefd7; }
+[data-playtest=first-shift] .game-screen .hud {
+  color:#163831;border:1px solid #0e221e;border-radius:6px;
+  background:repeating-linear-gradient(transparent 0 2px,#456b5211 2px 3px),#c2d3b3;
+  box-shadow:inset 0 0 0 3px #ecdfbd,inset 0 0 0 5px #8a9d85,inset 0 5px 0 2px #7a937655,0 2px 0 #8d8068,0 4px 0 #0d201b;
+}
+[data-playtest=first-shift] .hud .balance {padding-left:.23rem}
+[data-playtest=first-shift] .hud :is(.hud-label,.heat-caption) {color:#344c3e;letter-spacing:.12em;font-stretch:90%;font-weight:800}
+[data-playtest=first-shift] .game-screen .hud :is(#money,#income,#heat-percent) {
+  color:#12372a; letter-spacing:-.035em; font-weight:850; font-stretch:97%;
+}
+/* Size the two readouts to their own columns, including in split landscape.
+   Keep the suffix with the amount when the balance reaches six figures. */
+[data-playtest=first-shift] .hud :is(.balance,.income) { container-type:inline-size; }
+@container (max-width:105px) {
+  [data-playtest=first-shift] .game-screen .hud #money {font-stretch:84%;font-size:min(1.16rem,20cqi)}
+  [data-playtest=first-shift] .game-screen .hud #income {font-stretch:82%;font-size:min(.98rem,17cqi)}
+}
+@media (orientation:landscape) {
+  [data-playtest=first-shift] .compact-play .hud #money {font-size:min(var(--type-display),19cqi)}
+}
+[data-playtest=first-shift] .game-screen .hud #heat-chip {color:#183928}
+[data-playtest=first-shift] .hud #heat-chip:has(.warm,.hot) #heat-percent {color:#822e13}
+[data-playtest=first-shift] .hud #heat-chip .bar {background:#8da58b;border-radius:0;height:4px}
+[data-playtest=first-shift] #heat-fill {background:#29583d}
+[data-playtest=first-shift] #heat-fill.warm {background:#ad4918}
+[data-playtest=first-shift] #heat-fill.hot {background:#942721}
+[data-playtest=first-shift] .hud :is(#cooling-gain,#tap-boost) {color:#125237}
+[data-playtest=first-shift] #thermal-panel {color:var(--text)}
+[data-playtest=first-shift] .hud .hud-job .job-btn {
+  color:#382718; border-radius:5px; background:#ff9957; border:1px solid #412c18;
+  box-shadow:inset 0 2px #ffd3a5,0 2px #a84d23,0 3px 0 1px #553f2b; margin-right:2px;
+}
+[data-playtest=first-shift] .hud-job .job-btn:active {transform:translateY(2px);box-shadow:inset 0 2px #9b5927}
+[data-playtest=first-shift] .game-screen .room-panel {
+  border:1px solid #527165; background:var(--bg); border-radius:6px;
+  box-shadow:0 3px #091e1a;
+}
+[data-playtest=first-shift] .scene-heading {background:#25443d;border-bottom:1px solid #0d2420}
+[data-playtest=first-shift] .scene-heading .room-kicker {color:#ffc07c;font-family:var(--typewriter);letter-spacing:.11em}
+[data-playtest=first-shift] .scene-heading h2 {font-weight:820;letter-spacing:-.036em;color:var(--paper)}
+[data-playtest=first-shift] .scene-heading :is(#location-map,#decorate-btn,#customer-open){
+  border-radius:4px; border:1px solid #658173; color:#ebdfc1; background:#203c38;
+}
+[data-playtest=first-shift] .scene-heading #customer-open {color:#ffcb8a;border-color:#b79569}
+[data-playtest=first-shift] .compact-play .room-stage {background:#122721}
+[data-playtest=first-shift] .game-screen #room:not(.outside-view) {
+  background:
+    linear-gradient(#a1b9970d 1px,transparent 1px) 50% 50%/20px 20px,
+    linear-gradient(90deg,#a1b9970d 1px,transparent 1px) 50% 50%/20px 20px,
+    radial-gradient(ellipse at 50% 56%,#425446,#152c2a 71%);
+}
+[data-playtest=first-shift] #room:not(.outside-view) #room-inventory:before {
+  content:'';position:absolute;inset:9px; pointer-events:none; opacity:.66;
+  --p:linear-gradient(#99b89f,#99b89f);
+  background:var(--p) top left,var(--p) top left,var(--p) top right,var(--p) top right,
+    var(--p) bottom left,var(--p) bottom left,var(--p) bottom right,var(--p) bottom right;
+  background-repeat:no-repeat; background-size:9px 1px,1px 9px;
+}
+[data-playtest=first-shift] .game-screen .room-foot { color:var(--muted);background:var(--bg) }
+[data-playtest=first-shift] .game-screen #notice-slot :is(#achievement-toast,#moment-banner,#first-tip){
+  border-radius:3px; background:#26433a; color:var(--paper); border-left-color:#fa9950;
+}
+[data-playtest=first-shift] .goal-track {background:#436056;border-radius:1px}
+[data-playtest=first-shift] .goal-track #goal-fill {background:var(--gold)}
+[data-playtest=first-shift] .news-label {color:#ffb16b;font-family:var(--typewriter)}
+[data-playtest=first-shift] .game-screen .game-nav {
+  background:#d6c7a6; border-radius:6px; border:1px solid #141f18;
+  box-shadow:0 2px #796d59,0 3px #0d1814; padding:3px; gap:3px;
+}
+[data-playtest=first-shift] .game-screen .game-nav button {
+  background:#f3e6c7; color:#213d33; font-weight:780; font-size:.78rem;
+  box-shadow:inset 0 1px #fff8e0,0 1px #97876d; border:1px solid #b4a181; border-radius:3px;
+  min-height:44px;gap:.17rem;
+}
+[data-playtest=first-shift] .game-screen .game-nav button svg {width:21px;height:21px}
+[data-playtest=first-shift] .game-nav .nav-dot {background:#f8742e;box-shadow:0 0 0 1px #5e3720;left:auto;right:8px}
+[data-playtest=first-shift] .game-screen .game-nav button:is([aria-expanded=true],:active) {
+  background:#ffb06f; box-shadow:inset 0 2px #c47642;border-color:#aa6135;
+}
+@media(min-width:900px){
+  [data-playtest=first-shift] .game-screen .game-nav button{gap:8px}
+  [data-playtest=first-shift] .game-screen .hud {grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(100px,.65fr) auto}
+  [data-playtest=first-shift] .game-screen .hud .balance{padding-left:10px}
+  [data-playtest=first-shift] .hud #heat-chip {width:80%;max-width:130px}
+}
+/* On phones in landscape the title shares half the screen with the controls. */
+@media (orientation:landscape) {
+  [data-playtest=first-shift] .compact-play .identity { gap:4px; }
+  [data-playtest=first-shift] .compact-play .identity .brand { font-size:clamp(.88rem,2.6vw,1.25rem); font-stretch:70%; }
+  [data-playtest=first-shift] .compact-play .identity .brand-mark { width:31px; height:30px; }
+  [data-playtest=first-shift] .compact-play .identity #preview-badge { font-size:.5rem; padding:2px; }
+}
+@media (orientation:landscape) and (max-width:640px) {
+  [data-playtest=first-shift] .compact-play .identity .brand { white-space:normal; }
+}
+
 /* Announce the upgrade in the existing title space without moving the room. */
 [data-playtest=first-shift] .location-copy { position:relative; }
 .location-copy:has(#workstation-receipt:not(:empty)) > :not(#workstation-receipt) { opacity:0; }
@@ -580,23 +673,24 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
   position:absolute; inset:0; display:grid; align-content:center;
   color:#96ffdb; font:820 .86rem/1.12 var(--font-ui); text-wrap:balance;
 }
-[data-playtest=first-shift] .game-nav { border-radius:14px; overflow:hidden; background:#242344; box-shadow:inset 0 1px #46436d; }
-[data-playtest=first-shift] .game-nav button { font-weight:740; color:#e4dff8; }
+[data-playtest=first-shift] .topbar { padding-block:.25rem; }
+[data-playtest=first-shift] #achievements-btn { color:var(--gold); }
+[data-playtest=first-shift] .hud { margin-bottom:.45rem; }
+[data-playtest=first-shift] :is(.hud-label,.heat-caption,.room-kicker) { font-weight:750; font-size:.625rem; }
+[data-playtest=first-shift] .hud #income { font-size:clamp(.98rem,2.3vw,1.5rem); }
+[data-playtest=first-shift] #heat-percent { font-size:1rem; }
+[data-playtest=first-shift] #heat-chip .bar { overflow:hidden; }
+[data-playtest=first-shift] #customer-open { font-weight:780; }
+[data-playtest=first-shift] .game-nav { overflow:hidden; }
 [data-playtest=first-shift] .game-nav button:focus-visible { outline-offset:-4px; }
-[data-playtest=first-shift] .game-nav button:nth-child(1) svg { color:#ffcc77; }
-[data-playtest=first-shift] .game-nav button:nth-child(2) svg { color:#77eac9; }
-[data-playtest=first-shift] .game-nav button:nth-child(3) svg { color:#ff9596; }
-[data-playtest=first-shift] .game-nav button:nth-child(4) svg { color:#baacff; }
-[data-playtest=first-shift] .goal-track { height:5px; border-radius:4px; }
-[data-playtest=first-shift] #notice-slot :is(#moment-banner,#achievement-toast,#first-tip) { border-radius:10px; margin-top:.2rem; }
+[data-playtest=first-shift] .goal-track { height:5px; }
+[data-playtest=first-shift] #notice-slot :is(#moment-banner,#achievement-toast,#first-tip) { margin-top:.2rem; }
 [data-playtest=first-shift] .compact-play .room-updates { padding:.28rem .2rem 0; }
 [data-playtest=first-shift] .compact-play .game-nav { margin:.35rem 0; }
-[data-playtest=first-shift] .compact-play .room-stage { background:#151532; }
 [data-playtest=first-shift] .compact-play .scene-heading { padding:.2rem .4rem .2rem .65rem; }
 [data-playtest=first-shift] .compact-play .layout { padding-inline:max(.5rem,env(safe-area-inset-left),env(safe-area-inset-right)); }
 [data-playtest=first-shift] .compact-play .room-foot { padding:.35rem; }
 @media (max-width:365px) {
-  [data-playtest=first-shift] .brand { font-stretch:70%; }
   [data-playtest=first-shift] .compact-play .scene-heading h2 { font-size:1rem; font-stretch:88%; }
   [data-playtest=first-shift] .hud #money { font-size:1.16rem; }
 }
@@ -725,3 +819,41 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
   .compact-play #sheet-scrim { grid-area:1/1/-1/-1; position:relative; inset:auto; }
   .compact-play #game-sheet { grid-area:1/2/4/3; position:relative; inset:auto; align-self:end; height:min(72dvh,100%); max-height:100%; }
 }
+
+/* A work order on the counter, with a tear-off stub for the quote. */
+[data-playtest=first-shift] #shift-desk,[data-playtest=first-shift] .sync-strip:not([hidden]) {
+  --text:#26342b; --muted:#4d584a; --line:#b5aa8a; --accent:#226248; --gold:#813b1d; --hot:#93251a;
+  color:var(--text); border-top:1px dashed #b3a686;
+  background:radial-gradient(circle at top,#1d342f 2.4px,transparent 2.7px) 0 0/13px 4px repeat-x,
+    repeating-linear-gradient(0deg,transparent 0 3px,#cd9a4810 3px 4px),var(--paper);
+}
+[data-playtest=first-shift] #shift-desk .shift-heading span:first-child {font-weight:720;letter-spacing:-.01em}
+[data-playtest=first-shift] #shift-desk .shift-choices button,
+[data-playtest=first-shift] #shift-desk .shift-return,
+[data-playtest=first-shift] .sync-strip .btn {
+  background:#fff5d9;color:#19382d; border:1px solid #9b8961; border-radius:3px;box-shadow:0 2px #b8a076;
+}
+[data-playtest=first-shift] #shift-desk .shift-choices button:is(.shift-match,.shift-book):enabled,
+[data-playtest=first-shift] .sync-strip .btn:enabled {
+  background:#ffab65; color:#312517; border-color:#874b28; box-shadow:inset 0 1px #ffdc96,0 2px #a04e29;
+}
+[data-playtest=first-shift] #shift-desk .shift-book:enabled :is(strong,b,span:last-child) {color:#2b2b19}
+[data-playtest=first-shift] #shift-desk .shift-book:enabled:only-child b {
+  grid-column:3;grid-row:1/3;align-self:stretch;position:relative; margin-left:.4rem; padding-left:.85rem; font-family:var(--typewriter);
+  display:grid;align-items:center;font-size:.95rem;letter-spacing:-.05em;
+}
+[data-playtest=first-shift] #shift-desk .shift-book:enabled:only-child b:before {
+  content:''; position:absolute;inset:-.55rem auto -.55rem 0;border-left:2px dashed #a65427;
+}
+[data-playtest=first-shift] #shift-desk .shift-book:enabled:only-child span {grid-column:2/3}
+[data-playtest=first-shift] #shift-desk .shift-choices .ui-glyph{transform:rotate(-6deg);filter:drop-shadow(0 1px 0 #77452699)}
+[data-playtest=first-shift] #shift-desk button:disabled, [data-playtest=first-shift] .sync-strip .btn:disabled {
+  background:#dfd3b5;color:#5c5545;border-color:#a39982;box-shadow:none;
+}
+[data-playtest=first-shift] #shift-desk .shift-order i {background:#2b7759}
+[data-playtest=first-shift] #shift-desk #league-goal b {color:#fff2cb;background:#425c4f}
+[data-playtest=first-shift] #shift-desk #league-goal.ready b {background:#23604e;color:#ffe7c3}
+[data-playtest=first-shift] #shift-desk button:focus-visible,[data-playtest=first-shift] .sync-strip button:focus-visible {outline-color:#234136}
+[data-playtest=first-shift] .sync-strip strong,[data-playtest=first-shift] .sync-strip span {color:#28372e}
+[data-playtest=first-shift] #shift-desk button:active:enabled {box-shadow:none; transform:translateY(2px)}
+[data-playtest=first-shift] .game-nav button:focus-visible {outline-color:#1c3a30}
