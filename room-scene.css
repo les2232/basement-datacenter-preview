@@ -9,10 +9,10 @@
 }
 #room[data-location="warehouse"] { --scene-ambient: #314959; --scene-bg: #1e222e; }
 [data-playtest="first-shift"] #room[data-location="basement"] {
-  --scene-ambient:#693468; --scene-bg:#151532;
+  --scene-ambient:#425446; --scene-bg:#152c2a;
   background:radial-gradient(ellipse at 44% 46%,var(--scene-ambient),var(--scene-bg) 73%);
 }
-[data-playtest="first-shift"] #room[data-location="basement"] .doll-count rect { fill:#281e4b; stroke:#f2b690; }
+[data-playtest="first-shift"] #room[data-location="basement"] .doll-count rect { fill:#17352e; stroke:#ffb16b; }
 [data-playtest="first-shift"] #room[data-location="basement"] .doll-count text { fill:#fff1c4; }
 #room[data-location="office"] { --scene-ambient: #513840; --scene-bg: #25202d; }
 #room[data-location="mall"] { --scene-ambient: #533747; --scene-bg: #27202c; }
