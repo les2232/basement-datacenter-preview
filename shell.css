@@ -449,6 +449,34 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
 .customer-list { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .customer-card { padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); }
 .customer-card.from-room { border-color:var(--gold); box-shadow:0 0 0 1px var(--gold) inset; }
+/* The neighbour's booking stays within reach while the Warehouse is visible. */
+.sync-strip:not([hidden]) {
+  position:relative; flex:none; display:flex; align-items:center; gap:.65rem;
+  padding:.42rem .72rem; min-height:58px; border-top:1px solid #57537e;
+  background:linear-gradient(105deg,#34305b,#252145); font:600 .82rem/1.25 var(--font-ui);
+  font-variant-numeric:tabular-nums;
+}
+.decorating .sync-strip:not([hidden]), .sync-strip [hidden] { display:none; }
+.sync-strip .sync-icon, .sync-strip .ui-glyph { width:2rem; height:2rem; flex:none; display:block; }
+.sync-strip div { flex:1; min-width:0; }
+.sync-strip strong, .sync-strip span { display:block; overflow-wrap:anywhere; }
+.sync-strip strong { font-weight:800; color:#ffe5aa; }
+.sync-strip span { margin-top:.15rem; color:#e1defa; }
+.sync-strip b { color:var(--accent); }
+.sync-strip .btn { min-height:44px; padding:.45rem .7rem; font-size:.85rem; white-space:nowrap; }
+.sync-strip .btn:disabled, #sync-offer .btn:disabled { background:#383553; border-color:var(--line); color:var(--muted); cursor:default; }
+.sync-strip i:not(.sync-icon) { position:absolute; inset:auto 0 0; height:4px; background:var(--accent); transform-origin:left; }
+#sync-offer:not([hidden]) { margin-top:12px; }
+@media (max-width:359px), (max-height:420px) {
+  .sync-strip:not([hidden]) { gap:.35rem; padding:.3rem .4rem; font-size:.76rem; }
+  .sync-strip .btn { padding:.3rem .5rem; font-size:.78rem; }
+  .sync-strip .sync-icon, .sync-strip .ui-glyph { width:1.55rem; height:1.55rem; }
+}
+@media (orientation:portrait) {
+  .compact-play .room-panel:has(.sync-strip:not([hidden])) .room-stage {
+    flex-shrink:1; max-height:clamp(110px, 100dvh - 384px, 42dvh);
+  }
+}
 .customer-group-note { margin:0 0 8px; padding:6px 10px; border-left:3px solid var(--gold); color:#d8dee8; font-size:14px; }
 .customer-group-note[hidden] { display:none; }
 .customer-card:focus { outline:none; }

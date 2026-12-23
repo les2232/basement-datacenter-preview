@@ -2299,6 +2299,7 @@
           el.modal.close();
           if (state.location === 'warehouse') {
             window.GameShell?.close();
+            document.querySelector('.room-updates')?.scrollTo(0, 0);
             dollhouse.moveIn();
           }
           for (const card of cards) card.quote = null;
@@ -3725,7 +3726,7 @@
       });
       paintChoices(offers(st, jobs, invite));
     }
-    return { update, tell };
+    return { update, tell, photoIcon: shiftIcon('photos', 'sync-icon') };
   }
 
   // Experimental walk-in customers (phase 2a). Preview builds only: a status line under
@@ -3735,7 +3736,7 @@
     const bar = $('customer-bar'), summary = $('customer-summary'), openButton = $('customer-open');
     const dialog = $('customer-dialog'), jobList = $('customer-jobs'), waitingList = $('customer-waiting');
     const announcer = $('customer-announcement'), toggle = $('customers-toggle');
-    const allContracts = [...E.CONTRACTS, ...E.LEAGUE_CONTRACTS];
+    const allContracts = [...E.CONTRACTS, ...E.LEAGUE_CONTRACTS, E.PHOTO_SYNC];
     const contracts = new Map(allContracts.map(def => [def.id, def]));
     const cards = new Map();
     let shownKey = '', phases = new Map(), lastSummary = '', bookKey = '', backupReceipt;
@@ -3743,6 +3744,7 @@
     const cafeReturn = 'The gaming café is back for another Tournament Night.';
     const neighbourReturn = 'Your neighbour is back for another photo backup.';
     const shift = channel.playtest === 'first-shift' ? createShiftDesk(acceptTicket, announce) : null;
+    const sync = shift && createPhotoSync();
     const secondBackup = ticket => (shift || channel.playtest === 'sibling-backup') && ticket.siblingVisit === 2;
     const pct = value => Math.round(value * 100) + '%';
     const staffName = id => E.lookup('staff', id).name;
@@ -3811,6 +3813,86 @@
       render();
       update(true);
       save();
+    }
+
+    // The neighbour books directly. Keep their offer separate from both the
+    // three walk-in tickets and the Manager's list of automatic orders.
+    function createPhotoSync() {
+      const strip = make('section', 'sync-strip'), copy = make('div');
+      strip.id = 'photo-sync';
+      strip.hidden = true;
+      strip.setAttribute('aria-label', 'Neighbour’s photo sync');
+      const title = make('strong'), detail = make('span'), status = make('b'), meter = make('i');
+      detail.id = 'sync-detail';
+      copy.append(title, detail);
+      const card = make('section', 'customer-card');
+      card.id = 'sync-offer';
+      card.hidden = true;
+      card.tabIndex = -1;
+      const note = make('p', 'customer-who'), terms = make('p', 'customer-pay'), actions = make('div', 'customer-actions');
+      terms.id = 'sync-terms';
+      function startButton(description) {
+        const btn = make('button', 'btn primary', 'Sync photos');
+        btn.type = 'button';
+        btn.setAttribute('aria-describedby', description);
+        btn.addEventListener('click', () => act(() => {
+          const result = E.acceptPhotoSync(state, tapRate());
+          if (!result.ok) return;
+          const text = 'Little Sibling is setting up the neighbour’s photo sync.';
+          log(text, 'good');
+          announce(text);
+          if (dialog.open) dialog.close();
+          window.GameShell?.close();
+        }));
+        return btn;
+      }
+      const start = startButton(detail.id), book = startButton(terms.id);
+      strip.append(shift.photoIcon, copy, status, start, meter);
+      document.querySelector('.room-stage').after(strip);
+      actions.append(book);
+      card.append(make('h4', null, 'Photo sync'), note, terms, actions);
+      $('customer-jobs-title').before(card);
+
+      function update(st) {
+        const visible = st && state.location === 'warehouse' && state.staff.sibling;
+        setHidden(strip, !visible);
+        const quote = visible && E.photoSyncQuote(state);
+        setHidden(card, !quote);
+        if (!visible) return;
+        const c = state.customers, visits = state.customerHistory.sync?.completed || 0;
+        const known = visits || state.customerHistory.photos?.completed;
+        const job = c.jobs.find(j => j.type === E.PHOTO_SYNC.id);
+        setHidden(start, !quote);
+        setHidden(status, !!quote);
+        setHidden(meter, !job);
+        if (job) {
+          const view = E.customerJobStatus(state, job, st);
+          setText(title, 'Photo sync #' + (visits + 1));
+          setText(detail, view.phase === 'prep' ? 'Little Sibling · Setting up' : 'Little Sibling · ' + pct(view.progress) + ' done');
+          setText(status, '+' + money(view.pay));
+          meter.style.transform = 'scaleX(' + view.progress + ')';
+        } else if (state.photoSyncIn) {
+          const recent = backupReceipt?.job === 'sync' && backupReceipt.customers === c && performance.now() < backupReceipt.until;
+          setText(title, recent ? backupReceipt.text : 'Neighbour · Photo sync');
+          setText(detail, visits ? (visits === 1 ? '1 sync complete' : visits + ' syncs complete') : 'Next visit');
+          setText(status, 'Back in ' + Math.ceil(state.photoSyncIn) + 's');
+        } else if (quote) {
+          const { pay, prep, work, share, blockers } = quote;
+          const eta = duration(prep + work / Math.max(1e-9, share * st.fullMachineIncome));
+          const reason = { sibling: 'Little Sibling is busy', busy: 'Both job slots are full', capacity: 'Needs 20% free capacity',
+            perk: 'Choose a perk first', income: 'Needs an earning machine' };
+          const wait = reason[blockers[0]?.kind];
+          const greeting = visits ? 'Neighbour · Sync #' + (visits + 1) : known ? 'Your neighbour is back!' : 'Neighbour’s photos';
+          setText(title, greeting);
+          setText(detail, wait || '+' + money(pay) + ' · ' + pct(share) + ' · ' + eta);
+          setText(note, greeting + ' · ' + (visits ? '“I’ve got another album for you.”' :
+            known ? '“That backup was a lifesaver. Can you sync my new photos?”' : '“Could you sync my family photos?”'));
+          setText(terms, 'Little Sibling uses ' + pct(share) + ' of your machines for about ' + eta + '. Pays ' + money(pay) +
+            '. ' + (wait ? wait + '. ' : '') + 'The neighbour returns in a minute. You choose when to start.');
+          start.disabled = book.disabled = !quote.canAccept;
+        }
+      }
+      return { update, card };
     }
 
     const capacity = $('manager-order-capacity'), budget = $('sysadmin-order-budget');
@@ -3993,10 +4075,11 @@
       for (const [i, def] of allContracts.entries()) {
         const n = counts[i];
         if (!n) continue;
-        const unit = def.id === 'lan' ? 'Tournament Night' : 'booking';
+        const unit = def.id === 'lan' ? 'Tournament Night' : def === E.PHOTO_SYNC ? 'sync' : 'booking';
         const row = make('div');
         row.dataset.customerType = def.id;
-        row.append(make('dt', null, E.LEAGUE_CONTRACTS.includes(def) ? def.name : def.customer), make('dd', null,
+        const label = def === E.PHOTO_SYNC ? 'Neighbour · Photo sync' : E.LEAGUE_CONTRACTS.includes(def) ? def.name : def.customer;
+        row.append(make('dt', null, label), make('dd', null,
           n === 1 ? '1 ' + unit : `${n.toLocaleString('en-US')} ${unit}s · Regular`));
         rows.push(row);
       }
@@ -4087,6 +4170,9 @@
           if (siblingJob) {
             backupReceipt = { customers: state.customers, text: paid, until: performance.now() + 15000 };
           }
+          if (notice.def === E.PHOTO_SYNC) {
+            backupReceipt = { customers: state.customers, job: 'sync', text: 'Neighbour paid ' + money(notice.amount), until: performance.now() + 8000 };
+          }
           log(siblingJob ? paid : `${notice.def.name} done: +${money(notice.amount)} (${money(notice.extra)} over normal).`, 'good');
           dollhouse.customerDone(notice.job.id, '+' + money(notice.amount));
           const league = E.LEAGUE_CONTRACTS.includes(notice.def);
@@ -4121,6 +4207,7 @@
       const hireTask = channel.playtest === 'sibling-backup' && $('sibling-hire-task');
       if (!on()) {
         shift?.update(null);
+        sync?.update(null);
         if (hireTask) setHidden(hireTask, true);
         setHidden(bar, true);
         if (dialog.open) dialog.close();
@@ -4129,6 +4216,7 @@
       const st = E.stats(state);
       report(st);
       shift?.update(st);
+      sync?.update(st);
       if (hireTask) {
         const ticket = siblingHireTicket();
         const available = ticket && E.customerQuote(state, ticket.id).canAccept;
@@ -4169,7 +4257,8 @@
       delete jobList.dataset.groupJobs;
       const note = $('customer-group-note');
       const ids = target?.jobs || (target?.job !== undefined ? [target.job] : null);
-      const cards = target?.ticket !== undefined ? [dialog.querySelector(`.customer-card[data-ticket="${target.ticket}"]`)]
+      const cards = target?.sync && sync && !sync.card.hidden ? [sync.card] :
+        target?.ticket !== undefined ? [dialog.querySelector(`.customer-card[data-ticket="${target.ticket}"]`)]
         : (ids || []).map(id => dialog.querySelector(`.customer-card[data-job="${id}"]`));
       const found = cards.filter(Boolean);
       const group = !!target?.jobs && found.length > 1;
@@ -4219,7 +4308,9 @@
     function roomView(st) {
       if (!on()) return null;
       const c = state.customers, now = performance.now();
+      const offer = sync && E.photoSyncQuote(state);
       return {
+        sync: offer && !c.waiting.some(t => t.type === 'photos') ? (offer.canAccept ? 'ok' : 'wait') : null,
         waiting: c.waiting.map(ticket => {
           const def = contracts.get(ticket.type), status = ticketReady(ticket, st, now);
           const arrival = secondBackup(ticket) ? neighbourReturn : ticket.cafeVisit === 2 ? cafeReturn : `${def.customer} is waiting: ${def.name}.`;
@@ -4235,7 +4326,8 @@
             prepProgress: job.prep > 0 ? Math.min(1, 1 - job.prepLeft / job.prep) : 1, prepLeft: job.prepLeft,
             queuedBehind: view.queuedBehind, reason: view.phase === 'paused' ? gap?.kind || null : null, share: job.share, crew: def.crew,
             siblingSetup: siblingBackup(job),
-            machine: def.needs.machine?.id || null, label: `${secondBackup(job) ? 'Second photo backup' : def.name} for the ${def.customer.toLowerCase()}: ${text}. Open Customers.` };
+            machine: def === E.PHOTO_SYNC ? 'laptop' : def.needs.machine?.id || null,
+            label: `${secondBackup(job) ? 'Second photo backup' : def.name} for the ${def.customer.toLowerCase()}: ${text}. Open Customers.` };
         }),
       };
     }

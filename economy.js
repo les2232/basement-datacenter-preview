@@ -1380,7 +1380,10 @@
     { id: 'finals', customer: 'City league', name: 'League Finals', icon: 'rack',
       share: 0.5, seconds: 60, prep: 5, crew: 'sysadmin', needs: { machine: { id: 'rack', count: 1 }, maxLoad: 0.7 } },
   ];
-  const ALL_CONTRACTS = [...CONTRACTS, ...LEAGUE_CONTRACTS];
+  // Direct bookings never take a walk-in's place or enter the Manager's orders.
+  const PHOTO_SYNC = { id: 'sync', customer: 'Neighbour', name: 'Photo sync', icon: 'laptop',
+    share: 0.2, seconds: 30, prep: 6, crew: 'sibling', needs: {}, returnSeconds: 60 };
+  const ALL_CONTRACTS = [...CONTRACTS, ...LEAGUE_CONTRACTS, PHOTO_SYNC];
   const WALK_IN_IDS = CONTRACTS.map(def => def.id);
   const CONTRACT_BY_ID = byId(ALL_CONTRACTS);
   const customerNotices = new WeakMap();
@@ -1472,6 +1475,7 @@
 
   // A new run starts with an empty counter and a fresh first arrival.
   function resetCustomerRun(state, rng = Math.random) {
+    delete state.photoSyncIn;
     if (!state.customers) return;
     state.customers.waiting = [];
     state.customers.jobs = [];
@@ -1682,6 +1686,28 @@
     return { ok: true, job: startCustomerJob(state, quote, quote.work, quote.rate) };
   }
 
+  // A standing invitation in the Warehouse. A prior photo backup changes
+  // the greeting only, so an older save can always meet the neighbour here.
+  function photoSyncQuote(state, clicksPerSecond = 0) {
+    if (!customersOn(state) || state.location !== 'warehouse' || !state.staff.sibling) return null;
+    const c = state.customers;
+    if (state.photoSyncIn > 0 || c.jobs.some(j => j.type === PHOTO_SYNC.id)) return null;
+    const quote = contractQuote(state, { id: c.seq + 1, type: PHOTO_SYNC.id }, clicksPerSecond);
+    if (c.jobs.some(j => CONTRACT_BY_ID[j.type].crew === 'sibling')) {
+      quote.blockers.push({ kind: 'sibling' });
+      quote.canAccept = false;
+    }
+    return quote;
+  }
+
+  function acceptPhotoSync(state, clicksPerSecond = 0) {
+    const quote = photoSyncQuote(state, clicksPerSecond);
+    if (!quote) return { ok: false, reason: 'unavailable' };
+    if (!quote.canAccept) return { ok: false, reason: quote.blockers[0].kind };
+    state.customers.seq = quote.ticket.id;
+    return { ok: true, job: startCustomerJob(state, quote, quote.work, quote.rate) };
+  }
+
   function acceptCustomer(state, ticketId, clicksPerSecond = 0) {
     if (!customersOn(state)) return { ok: false, reason: 'disabled' };
     const quote = customerQuote(state, ticketId, clicksPerSecond);
@@ -1719,6 +1745,7 @@
     const job = c?.jobs.find(j => j.id === jobId);
     if (!job) return 0;
     c.jobs = c.jobs.filter(j => j.id !== jobId);
+    if (job.type === PHOTO_SYNC.id) state.photoSyncIn = PHOTO_SYNC.returnSeconds;
     c.counters.cancelled++;
     const paid = earn(state, job.done);
     c.counters.paid += paid;
@@ -1959,6 +1986,7 @@
         c.counters.extra += amount - job.work;
         paid += amount;
         noteCustomer(state, { type: 'completed', job, def: CONTRACT_BY_ID[job.type], amount, extra: amount - job.work });
+        if (job.type === PHOTO_SYNC.id) state.photoSyncIn = PHOTO_SYNC.returnSeconds;
         if (job.cafeVisit === 1) queueCustomer(state, CONTRACT_BY_ID.lan, { cafeVisit: 2 });
         if (job.siblingVisit === true) {
           state.flags.siblingReturnChecked = true;
@@ -2002,6 +2030,7 @@
     for (const j of Array.isArray(raw.jobs) ? raw.jobs : []) {
       if (!valid(j) || jobs.length >= CUSTOMERS.maxJobs) continue;
       const def = CONTRACT_BY_ID[j.type];
+      if (def === PHOTO_SYNC && jobs.some(job => job.type === PHOTO_SYNC.id)) continue;
       // Size and rate were fixed at acceptance. Keep them through later tuning, within sane bounds.
       const jobShare = Number.isFinite(j.share) && j.share > 0 ? j.share : 0;
       if (!jobShare || share + jobShare > CUSTOMERS.maxShare + 1e-9 || !(j.rate >= 1 && j.rate <= 10)) continue;
@@ -2047,6 +2076,12 @@
   }
 
   function creditSpot(state, rates, seconds) {
+    // Only credited time *after* a payout counts, even if an offline
+    // interval spans setup, completion and the entire wait for the next visit.
+    if (state.photoSyncIn > 0 && customersOn(state)) {
+      state.photoSyncIn -= seconds;
+      if (state.photoSyncIn <= 1e-9) delete state.photoSyncIn;
+    }
     const amount = (rates.spotIncome ?? rates.income) * seconds;
     earn(state, amount);
     if (rates.siblingJobsPerSecond) {
@@ -3474,6 +3509,10 @@
     s.power = hasPowerHistory(s) && !s.perkChoicePending ? normalizedPower(raw.power, stats(s).powerMax) : POWER.normal;
     s.counters.longestMaxPowerSeconds = hasPowerHistory(s) ? Math.min(POWER.achievementSeconds, s.counters.longestMaxPowerSeconds) : 0;
     restoreCustomers(s, raw.customers); // before goals: a customer goal reads its counters
+    // Turning customers off clears the queue, but must not reset a visit timer.
+    if (nonNegative(raw.photoSyncIn) && !s.customers?.jobs.some(job => job.type === PHOTO_SYNC.id)) {
+      s.photoSyncIn = Math.min(raw.photoSyncIn, PHOTO_SYNC.returnSeconds);
+    }
     restoreGoals(s, raw.goals, now);
     completeChallenge(s);
     restoreDecor(s, raw.decor);
@@ -3861,7 +3900,7 @@
     reputationMultiplier, runReputationMultiplier, nextPerkOffer, pickPerk, runSummary, runStartCash, goalStrip,
     GOALS, GOAL_TEMPLATES, ensureGoals, goalList, claimGoal, swapGoal,
     serialize, deserialize,
-    CUSTOMERS, CONTRACTS, LEAGUE_CONTRACTS, leagueQuote, acceptLeague,
+    CUSTOMERS, CONTRACTS, LEAGUE_CONTRACTS, leagueQuote, acceptLeague, PHOTO_SYNC, photoSyncQuote, acceptPhotoSync,
     contractRate, contractFix, contractsPausedBy, setCustomersEnabled, customerQuote, acceptCustomer, declineCustomer, cancelCustomerJob,
     customerJobStatus, customerOrders, setCustomerOrder, tickCustomers, takeCustomerNotices, contractPool, restoreSiblingReturn,
     formatMoney, formatExactMoney, formatShortMoney, NOTATIONS, setNotation, getNotation,

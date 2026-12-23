@@ -821,6 +821,7 @@
 
   // Each contract's colour and icon, for the customer's request bubble and the job's tag.
   const contractArt={
+    sync:{color:'#af5737',glyph:'photo'},
     photos:{color:'#c98f3a',glyph:'laptop'}, science:{color:'#4f8fb0',glyph:'tower'}, bakery:{color:'#c95f6b',glyph:'cake'},
     lan:{color:'#7a62b8',glyph:'fan'}, wedding:{color:'#5a7596',glyph:'rack'}, archive:{color:'#9a7550',glyph:'box'},
     qualifier:{color:'#238c92',glyph:'tower'}, finals:{color:'#b66829',glyph:'rack'},
@@ -829,6 +830,7 @@
   };
   const pen='fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"';
   const glyphs={
+    photo:'<rect x="-5.8" y="-4.6" width="11.6" height="9.2" rx="1" '+pen+'/><circle cx="2.6" cy="-1.6" r=".8"/><path d="M-5 2.5l3.4-3.5 3 3 2-1.5L5 2" '+pen+'/>',
     laptop:'<path d="M-4-4.5h8v5.5h-8zM-6 3h12" '+pen+'/>',
     tower:'<path d="M-3-5.5h6v11h-6zM-1-3h2M-1 3h2" '+pen+'/>',
     cake:'<path d="M-5 5h10v-5h-10zM-4 0v-3h8v3M0-3v-2.5" '+pen+'/>',
@@ -2986,6 +2988,31 @@
       });
       if(laptops.badge) laptops.badge.style.visibility=desks>.7?'':'hidden';
     }
+    // Direct bookings use a separate spot in the roller doorway. The three
+    // walk-in spots and their touch targets still belong to the queue.
+    let syncOffer=null, neighbour=null;
+    function paintNeighbour(status) {
+      if(!status) {
+        if(neighbour) {
+          neighbour.art.remove(); neighbour.hit.remove();
+          neighbour=null;
+          hitsDirty=true;
+        }
+        return;
+      }
+      if(neighbour?.status===status) return;
+      const [u,v]=[19,57];
+      if(!neighbour) {
+        const art=create('g',{'data-sync-visitor':'','aria-hidden':'true','pointer-events':'none'});
+        const hit=hitButton('sync',true);
+        things.before(art);
+        placeHit(hit,u,v);
+        neighbour={art,hit};
+      }
+      neighbour.status=status;
+      neighbour.art.innerHTML=at(visitor('photos','work')+group(bubbleArt('request:sync:'+status),'translate(1 -52) scale(1.25)'),u,v,0,1.08);
+      neighbour.hit.setAttribute('aria-label','Neighbour · Photo sync. '+(status==='ok'?'Ready to book.':'Waiting.')+' Open Customers.');
+    }
     function paintCargo(poses) {
       const [u,v,w,d,height]=warehouseStack;
       if(!cargo.isConnected) {
@@ -2995,6 +3022,7 @@
         things.before(power);
       }
       paintSetup(poses);
+      paintNeighbour(power.dataset.warehouseSetup==='online'?syncOffer:null);
       for(const i of [0,1]) {
         const box=cargo.children[i], carrier=poses.find(p=>p.box===i && ['waiting','carry','lower','unpack'].includes(p.delivery));
         if(!carrier && box.dataset.state==='unpacked') continue;
@@ -3178,6 +3206,8 @@
     function tagPoint(id) {
       const [u,v,z=0]=slots[id][0], [w,d]=footprints[id]||[12,8];
       const top=id==='laptop' && upperShelf?shelfTop:z;
+      // Centre the photo tag over the bench, clear of the Window AC count.
+      if(id==='laptop' && lastLocation==='warehouse') return floorPoint(111,191,70);
       // The tower normally wears its tag directly over the fourth laptop.
       // Leave the centre free for manual jobs, including the touch area browsers
       // add around buttons on small screens.
@@ -3491,6 +3521,7 @@
       if(updatePlan(state)) changed=true;
       if(locationChanged){
         if(state.location!=='warehouse') {
+          paintNeighbour(null);
           dockDoor.remove();
           cargo.remove();
           cargo.replaceChildren();
@@ -3669,6 +3700,7 @@
       siblingHalfMs=siblingRate?Math.max(120,Math.min(500,500/siblingRate)):0;
       const now=performance.now();
       ticketLabels=new Map((customers?.waiting||[]).map(t=>[t.id,t.label]));
+      syncOffer=customers?.sync;
       crew.sync({location:state.location,moveIn:moveInPending,machines:state.machines,coolers:state.coolers,staff:state.staff,towerBankCount,firstShift:playtest==='first-shift',
         sysadminEnabled:state.staff.sysadminEnabled!==false,heat:room.dataset.heat||'cool',plant:!!equipped.plant,customers},now);
       moveInPending=false;
