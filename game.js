@@ -28,6 +28,7 @@
 
   const channel = window.GameChannel;
   const workshop = channel.playtest === 'first-shift';
+  const tapPay = amount => '+' + (workshop && amount < 100 ? dollarsAndCents.format(amount) : money(amount));
   const SAVE_KEY = channel.saveKey;
   const SNAPSHOTS_KEY = channel.key('basement-datacenter-backups');
   const PREVIOUS_SAVE_KEY = channel.key('basement-datacenter-previous-save');
@@ -698,6 +699,14 @@
     roomReceiptTimer = text ? setTimeout(() => showRoomReceipt(), 4500) : null;
   }
   function revealRoomPurchase(id, bought) {
+    if (workshop) {
+      dollhouse.install(id, bought);
+      const owned = state.machines[id] ?? state.coolers[id];
+      const first = owned === bought;
+      const milestone = state.machines[id] && E.MILESTONES.some(tier =>
+        owned >= tier.count && owned - bought < tier.count);
+      if (first || milestone) revealRoomFromShop();
+    }
     // The scenery follows ownership, but only a purchase reveals the
     // room and announces the plans. Loading an older save stays quiet.
     if (id === 'rack' && channel.playtest === 'first-shift' &&
@@ -728,21 +737,49 @@
     }
   }
 
+  // Use actual production after the purchase, including any slowdown, reserved
+  // capacity or cooling in a bundle. Repeat buys keep the shop and its scroll.
+  const purchaseReceipt = make('div', 'purchase-receipt');
+  purchaseReceipt.setAttribute('role', 'status');
+  purchaseReceipt.setAttribute('aria-atomic', 'true');
+  let purchaseReceiptTimer;
+  function clearPurchaseReceipt() {
+    clearTimeout(purchaseReceiptTimer);
+    purchaseReceipt.remove();
+  }
+  document.addEventListener('game-panel', clearPurchaseReceipt);
+  function showPurchaseReceipt(card, before, after, bundle = false) {
+    if (!before) return;
+    const { id, name } = card.def;
+    const owned = E.ownedCount(state, card.kind, id);
+    const title = name + (card.kind === 'upgrade' ? '' : ' ×' + owned) + (bundle ? ' + cooling' : '');
+    const delta = after.spotIncome - before.spotIncome;
+    const income = Math.abs(delta) < .005 ? 'Same income' : (delta > 0 ? '+' : '−') + rate(Math.abs(delta));
+    const heat = (st) => Math.round(st.load * 100) + '%';
+    const change = heat(before) === heat(after) ? heat(after) : heat(before) + ' → ' + heat(after);
+    const inShop = document.body.classList.contains('compact-play') && window.GameShell?.panel === 'shop';
+    const target = document.querySelector(inShop ? '.sheet-heading' : '.room-stage');
+    if (purchaseReceipt.parentNode !== target) target.append(purchaseReceipt);
+    purchaseReceipt.replaceChildren(make('strong', null, title), make('span', null, income + ' · Heat ' + change));
+    clearTimeout(purchaseReceiptTimer);
+    purchaseReceiptTimer = setTimeout(clearPurchaseReceipt, 3300);
+  }
+
   function siblingHireTicket() {
     if (channel.playtest !== 'sibling-backup' || state.staff.sibling || !state.customers?.enabled) return null;
     return state.customers.waiting.find(ticket => ticket.siblingVisit === true && ticket.type === 'photos') || null;
   }
 
   let coolingGainTimer;
-  function buyPlain(card, count) {
+  function buyPlain(card, count, origin = card.el) {
     const firstFan = card.def.id === 'fan' && !state.coolers.fan && state.location === 'basement' &&
       state.runs === 0 && !state.fireRunBurned;
-    const previousIncome = firstFan ? E.stats(state).spotIncome : null;
+    const before = firstFan || (workshop && card.kind !== 'staff') ? E.stats(state) : null;
     const backup = card.def.id === 'sibling' ? siblingHireTicket() : null;
     const result = E.buyMany(state, card.kind, card.def.id, count);
     if (!result.ok) return null;
     purchaseLog(card, result);
-    feel.spend(card.el, result.cost, card.kind === 'upgrade');
+    feel.spend(origin, result.cost, card.kind === 'upgrade');
     feel.purchase(result.count);
     revealRoomPurchase(card.def.id, result.count);
     if (backup && E.acceptCustomer(state, backup.id).ok) {
@@ -751,10 +788,11 @@
     }
     const st = render();
     if (backup) customerDesk.update(true);
-    if (firstFan && st.spotIncome - previousIncome >= .005) {
+    if (workshop) showPurchaseReceipt(card, before, st);
+    if (firstFan && st.spotIncome - before.spotIncome >= .005) {
       revealRoomFromShop();
       const receipt = $('cooling-gain');
-      setText(receipt, '+' + rate(st.spotIncome - previousIncome));
+      setText(receipt, '+' + rate(st.spotIncome - before.spotIncome));
       clearTimeout(coolingGainTimer);
       coolingGainTimer = setTimeout(() => setText(receipt, ''), 5000);
     }
@@ -785,6 +823,7 @@
   }
 
   function buyBundle(card, shown, origin) {
+    const before = workshop ? E.stats(state) : null;
     const result = E.buyPlan(state, card.kind, card.def.id, shown.count, shown.cost);
     if (!result.ok) {
       if (result.reason === 'changed') log(`${card.def.name} with cooling now costs ${exactMoney(result.quote.cost)}. Nothing was bought.`);
@@ -798,7 +837,8 @@
     feel.spend(origin, result.cost, card.kind === 'upgrade');
     feel.purchase(result.purchases.reduce((n, p) => n + p.count, 0));
     revealRoomPurchase(card.def.id, shown.count);
-    render();
+    const after = render();
+    showPurchaseReceipt(card, before, after, true);
     save();
     return result;
   }
@@ -1551,11 +1591,11 @@
     el.heatFill.classList.toggle('automated-heat', !!managerBurst());
     feel.updateMoney(state.money, st.spotIncome);
     if (incomeInView || !automatic) paintIncome(st);
-    if (previous?.spotClickValue !== st.spotClickValue) setText(el.jobValue, '+' + money(st.spotClickValue));
+    if (previous?.spotClickValue !== st.spotClickValue) setText(el.jobValue, tapPay(st.spotClickValue));
     if (el.tapEquivalent && (previous?.spotIncome !== st.spotIncome || previous?.spotClickValue !== st.spotClickValue)) {
       if (st.spotIncome > 0) {
         const seconds = st.spotClickValue / st.spotIncome;
-        setText(el.tapEquivalent, `Each tap ≈ ${Number(seconds.toFixed(2))}s of income`);
+        setText(el.tapEquivalent, (workshop ? '≈ ' : 'Each tap ≈ ') + Number(seconds.toFixed(2)) + 's of income');
       } else setText(el.tapEquivalent, '');
       setHidden(el.tapEquivalent, st.income <= 0);
     }
@@ -1827,6 +1867,34 @@
     return { text: `${loss} Cooling: ${money(cooling.cost, 'ceil')}${wait}.`, action: 'Open Cooling' };
   }
 
+  // A rush changes heat by a single multiplier. Remove only that factor from
+  // the projected (or current) load so the forecast keeps Power, cooling and
+  // site bonuses intact. Round up so a fractional excess never looks eligible.
+  const heatForecast = load => Math.ceil(load * 100 - 1e-7) + '%';
+  function renderRushStatus(step) {
+    const active = state.active;
+    const visible = !state.event && active?.id === 'rush';
+    setHidden($('rush-status'), !visible);
+    if (!visible) return;
+    const { heatMult, incomeMult } = E.activeOutcome(state).effect;
+    const seconds = Math.ceil(active.remaining);
+    setText($('rush-clock'), 'Rush ' + Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0'));
+    setText($('rush-boost'), 'Machine pay ×' + incomeMult + ' · Heat ×' + heatMult);
+    const league = shopLeagueLimit();
+    const limit = league ?? Math.min(...(state.customers?.jobs ?? []).map(job =>
+      E.CONTRACTS.find(def => def.id === job.type)?.needs.maxLoad ?? Infinity));
+    setText($('rush-limit'), Number.isFinite(limit) ? (league ? 'League' : 'Jobs') + ' ≤' + powerText(limit) : '');
+
+    // Keep the result beside the free action until applied. From then on,
+    // project the current setting. Don't suggest waiting through fire danger.
+    const fix = step?.id === 'heat' && step.action === 'power';
+    const load = fix ? step.power.load : lastStats.load;
+    const danger = !lastStats.fireImmune && load >= E.FIRE.dangerLoad;
+    const after = heatForecast(load / heatMult);
+    setText($('rush-after'), fix ? '' : danger ? 'Cool down now' : after + ' heat after rush');
+    return danger ? 'Still at risk · Add cooling' : after + ' after rush';
+  }
+
   function renderNextStep() {
     const step = guidance.tipsEnabled() ? E.nextStep(state, E.stats(state)) : null;
     const key = !step ? '' : step.id === 'laptop' ? 'laptop:' + (step.ready ? 'ready' : 'short') :
@@ -1834,6 +1902,7 @@
     // A new page, an imported save or a Tips change is not news; only changes during play are announced.
     const quiet = nextStepFor !== state || nextStepKey === undefined;
     nextStep = step;
+    const afterRush = workshop && renderRushStatus(step);
     if (workshop) {
       const danger = !lastStats.fireImmune && lastStats.load >= E.FIRE.dangerLoad;
       setText($('heat-label'), danger ? 'Fire risk' : 'Heat');
@@ -1844,8 +1913,8 @@
       const copy = nextStepCopy(step);
       if (workshop && step.id === 'heat') {
         if (step.action === 'power') {
-          const heat = Math.ceil(step.power.load * 100 - 1e-7);
-          copy.text = 'Free · Heat → ' + heat + '%';
+          copy.text = 'Free · Heat → ' + heatForecast(step.power.load);
+          if (afterRush) copy.text += '\n' + afterRush;
         } else {
           copy.text = 'Losing ' + rate(step.loss);
         }
@@ -2659,7 +2728,7 @@
     }
     shopStructure = '';
     shopMoney = undefined;
-    if (lastStats) setText(el.jobValue, '+' + money(lastStats.spotClickValue));
+    if (lastStats) setText(el.jobValue, tapPay(lastStats.spotClickValue));
     render();
     updateTitle(true);
   }
@@ -3625,6 +3694,8 @@
       const hot = !cooler && after.throttle < 1;
       const effect = hot ? improvement + ' · Runs hot' : improvement + (index < 0 ? '' : ' on ' + (jobs[index].job.type === 'photos' ? 'backup' : 'job'));
       return { id, icon: id, kind, count, cost, name, price: money(cost), detail, hot, effect,
+        forecast: !cooler && id !== 'rack' ? 'Heat → ' + heat(after.load) + (hot ? ' · Hot' : '') : '',
+        speed: index < 0 ? improvement : saved[index] + 's faster',
         gain: index < 0 ? improvement : jobs[index].def.name + ' ' + seconds(jobs[index].secondsLeft) + ' → ' + seconds(projected[index]) };
     }
 
@@ -3684,7 +3755,7 @@
       return list.slice(0, 2);
     }
 
-    function choose(item) {
+    function choose(item, origin) {
       if (modalOpen() || !settleBeforePurchaseOrMove() || !state.customers?.enabled) return;
       const st = E.stats(state);
       const current = offers(st, state.customers.jobs.map(j => E.customerJobStatus(state, j, st)))
@@ -3703,7 +3774,7 @@
         save();
       } else {
         const card = cards.find(c => c.kind === current.kind && c.def.id === current.id);
-        if (!card || !buyPlain(card, current.count)) return;
+        if (!card || !buyPlain(card, current.count, origin)) return;
         tell(current.gain);
         announce(current.name + ' bought. ' + current.gain);
       }
@@ -3713,32 +3784,48 @@
     // Keep the same buttons while the clock runs so keyboard focus and a finger
     // already on a choice survive a tick. Reprice again when the tap lands.
     function paintChoices(items) {
+      let restoreFocus = false;
       if (shown.length !== items.length || items.some((o, i) => o.id !== shown[i].item.id || o.ticket?.id !== shown[i].item.ticket?.id)) {
-        const focus = choices.contains(document.activeElement);
+        restoreFocus = choices.contains(document.activeElement);
         shown = items.map(item => {
           const button = make('button'), title = make('strong'), price = make('b'), detail = make('span'), effect = make('span');
           button.type = 'button';
           button.dataset.shift = item.id;
           button.className = item.league ? 'shift-match' : item.ticket ? 'shift-book' : 'shift-buy';
-          button.append(shiftIcon(item.icon), title, price, detail, effect);
-          const row = { button, title, price, detail, effect };
-          button.addEventListener('click', () => choose(row.item));
+          // Only the priced control spends money. Inspecting the quote is safe.
+          const tile = item.kind ? make('div', 'shift-offer') : button;
+          const forecast = make('span', 'shift-forecast');
+          if (item.kind) {
+            const info = make('div', 'shift-info');
+            info.id = 'offer-' + item.id;
+            info.append(shiftIcon(item.icon), title, detail, effect, forecast);
+            button.setAttribute('aria-describedby', info.id);
+            button.append(price);
+            tile.append(info, button);
+          } else button.append(shiftIcon(item.icon), title, price, detail, effect);
+          const row = { tile, button, title, price, detail, effect, forecast };
+          button.addEventListener('click', () => choose(row.item, button));
           return row;
         });
-        choices.replaceChildren(...shown.map(row => row.button));
-        if (focus) choices.firstElementChild?.focus({ preventScroll: true });
+        choices.replaceChildren(...shown.map(row => row.tile));
       }
       items.forEach((item, i) => {
         const row = shown[i];
         row.item = item;
         const short = item.cost > state.money;
         row.button.disabled = short;
-        row.button.classList.toggle('runs-hot', !!item.hot && !short);
+        row.tile.classList.toggle('runs-hot', !!item.hot);
         setText(row.title, item.name);
-        setText(row.price, item.price);
+        setText(row.price, item.kind ? 'Buy · ' + item.price : item.price);
+        if (item.kind) {
+          const label = 'Buy ' + item.name + ' for ' + exactMoney(item.cost, 'ceil');
+          if (row.button.getAttribute('aria-label') !== label) row.button.setAttribute('aria-label', label);
+        }
         setText(row.detail, item.detail);
-        setText(row.effect, short ? 'Need ' + money(item.cost - state.money, 'ceil') + ' more' : item.effect);
+        setText(row.effect, short ? 'Need ' + money(item.cost - state.money, 'ceil') + ' more' : item.forecast ? item.speed : item.effect);
+        setText(row.forecast, item.forecast || '');
       });
+      if (restoreFocus) choices.querySelector('button:enabled')?.focus({ preventScroll: true });
     }
 
     const rows = Array.from({ length: E.CUSTOMERS.maxJobs }, () => {
@@ -3767,6 +3854,7 @@
         invite.canAccept ? 'Ready' : owned < count ? 'Build' : !heatOK ? 'Cool down' : 'Finish jobs';
       setText(leagueName, name + (wins ? ' #' + (wins + 1) : ''));
       setText(leagueStatus, status);
+      goal.classList.toggle('needs-gear', owned < count);
       setText(equipment, id === 'rack' ? (owned ? '✓ Rack installed' : '0/1 rack') :
         (owned >= count ? '✓ ' : '') + owned + '/' + count + ' towers');
       setText(cooling, (heatOK ? '✓ ' : '') + 'Heat ' + heat(st.load) + ' · Max ' + heat(needs.maxLoad));
@@ -3945,7 +4033,7 @@
       document.querySelector('.room-stage').after(strip);
       actions.append(book);
       card.append(make('h4', null, 'Photo sync'), note, terms, actions);
-      $('customer-jobs-title').before(card);
+      $('customer-waiting-title').before(card);
 
       function update(st) {
         const visible = st && state.location === 'warehouse' && state.staff.sibling;
@@ -4365,10 +4453,13 @@
         for (const card of found) { card.classList.add('from-room'); card.tabIndex = -1; }
         found[0].scrollIntoView({ block: 'nearest' });
         found[0].focus({ preventScroll: true });
-      } else $('customer-close').focus();
+      } else {
+        dialog.querySelector('.customer-body').scrollTop = 0;
+        $('customer-close').focus();
+      }
     }
     openButton.addEventListener('click', () => {
-      const returning = state.customers?.waiting.find(secondBackup);
+      const returning = !state.customers?.jobs.length && state.customers?.waiting.find(secondBackup);
       open(returning ? { ticket: returning.id } : null);
     });
     $('customer-close').addEventListener('click', () => dialog.close());
@@ -5200,13 +5291,15 @@
       clearTimeout(streakTimer);
       streakTimer = setTimeout(clearStreak, streakMs);
       restartTapMotion(tapBounce);
-      const paid = '+' + moneyText(amount);
+      const paid = tapPay(amount);
       if (reduced()) {
         if (tapReceipt) setText(tapReceipt, 'Earned ' + paid);
       } else {
         const seconds = income > 0 ? amount / income : 0;
         const size = Math.min(tapFloat.maxSize, tapFloat.baseSize + Math.round(seconds * tapFloat.pixelsPerSecondOfIncome));
-        floatLabel(x, y - 6, paid, '#c3ffdb', size, tapFloat.life, true);
+        // Leave room above the label for its full flight, even from the HUD.
+        const top = workshop ? Math.max(size + 32, y - 24) : y - 6;
+        floatLabel(x, top, paid, '#c3ffdb', size, tapFloat.life, true);
       }
       if (slowScore < busyScore || now - lastSparkles >= busySparkleGapMs) {
         burst(x, y, 8);

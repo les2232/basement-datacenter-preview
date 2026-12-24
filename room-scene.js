@@ -1339,11 +1339,11 @@
     return mat+at(ellipse(0,0,116,55,'url(#gold)'),92,190,10);
   }
 
-  function workshopCat(hot,ready) {
+  function workshopCat(hot,ready,alert=false) {
     // A folded towel on the washer keeps the cat visible behind both tower banks.
     const fur='#e88346', outline='#773f4a';
     const eyes=hot ? traced('M-13-7l3 2-3 1m10-3-3 2 3 1','none','#492332',1.5)+ellipse(-8,-1,1.7,2,'#a93f4b')
-      : ready ? ellipse(-12,-5,1.5,2,'#492332')+ellipse(-4,-5,1.5,2,'#492332')
+      : ready || alert ? ellipse(-12,-5,1.5,2,'#492332')+ellipse(-4,-5,1.5,2,'#492332')
       : traced('M-13-5q1 2 3 0M-6-5q1 2 3 0','none','#492332',1.3);
     const sweat=hot ? traced('M-20-25q-10 11-5 15t8-1q3-4-3-14Z','#72e4ff','#244663',1.6)
       +ellipse(-23,-14,1.5,2.2,'#efffff') : '';
@@ -1358,7 +1358,29 @@
       +traced('M9-12l7-4v14L9 3Z','#bc6740',outline)
       +traced('M-12-6h8v-3l6 5-6 5v-3h-8Z','#553046','none')
       +rect(3,-12,4,7,'#61f3de')+ellipse(-12,-12,3,2,'#ffe2bc')+ellipse(-4,-12,3,2,'#ffe2bc') : '';
+    if(alert) return group(pose,'scale(-1 1)')+traced('M12-19l1-7m5 9 5-5','none','#fff1a0',2.7);
     return at(ellipse(0,2,17,5,'#36142d78')+(ready?group(pose,'translate(0 -13)'):pose)+box,20,193,48,1.14);
+  }
+
+  // Speed is relative to the first estimate the player actually saw, including
+  // setup. No timers in the save, no effect on payment, no grade on a restored job.
+  function customerMood(tag,now) {
+    const {estimate,started}=tag;
+    if(!Number.isFinite(estimate)) return 'happy';
+    const saved=estimate-(now-started)/1000, margin=Math.max(3,estimate*.1);
+    return saved>margin?'delighted':saved < -margin?'relieved':'happy';
+  }
+  function customerPortrait(type,mood) {
+    const look=visitorLooks[type]||visitorLooks.photos, [shirt,skin,hair]=look.colors;
+    const quick=mood==='delighted', slow=mood==='relieved', ink='#452c37';
+    const eyes=quick?'M-5 0q1.5-4 3 0 M2 0q1.5-4 3 0':slow?'M-5-1q1.5 2 3 0 M2-1q1.5 2 3 0':'M-4-1v1M4-1v1';
+    return ellipse(0,0,14,14,ink)+ellipse(0,0,12.5,12.5,'#fff1c8')
+      +traced('M-8 9Q0 4 8 9Q0 16-8 9Z',shirt,'none')+ellipse(0,-1,8.5,9,skin)
+      +traced('M-9 1Q-11-11 0-11T9 1L6-5Q3-3-2-4L-2-6Q-5-3-9 1Z',hair,'none')
+      +(look.headset?stroke('M-10 2V-2a10 10 0 0 1 20 0V2',ink,2.5):'')
+      +stroke(eyes,ink,1.8)+stroke(quick?'M-3 3Q0 8 3 3Z':'M-2 3q2 2 4 0',ink,1.5)
+      +(quick?traced('M12-14C6-21 1-13 12-6C23-13 18-21 12-14Z','#ff635a','#fff1c8',1.5)
+        :slow?traced('M10-13Q2-2 10-2T10-13Z','#63d5ff','#fff1c8',1.5):'');
   }
 
   function deskProp(loc,decor) {
@@ -2721,6 +2743,75 @@
     laptops.node.addEventListener('animationcancel',finishInstallation);
     document.addEventListener('game-panel',showInstallation);
 
+    // Anchor feedback to visible equipment, even when a stack is represented by
+    // one bank or a count badge. Never infer a manual purchase from a save load.
+    function unitTop(id,index=-1) {
+      const box=groups.get(id).boxes.at(index).screen;
+      return [round((box.left+box.right)/2),round(box.top+6)];
+    }
+    let pendingPurchase=null, arrival=null;
+    function install(id,bought) {
+      if(playtest!=='first-shift' || !bought || crewStill() ||
+         !(anchorOrder.includes(id) || ['ac','fan','liquid'].includes(id))) return;
+      const count=groups.get(id).count;
+      const major=!count || window.Economy.MILESTONES.some(t=>count<t.count && count+bought>=t.count)
+        || (id==='tower' && count<5 && count+bought>=5) || (id==='rack' && count<8 && count+bought>=8);
+      if(major || !pendingPurchase?.major) pendingPurchase={id,major,until:performance.now()+4500};
+    }
+    function clearArrival() {
+      arrival?.remove();
+      arrival=null;
+      cat.classList.remove('doll-away');
+    }
+    function showPurchase(now) {
+      if(arrival && (crewStill() || crewPaused() || !groups.get(arrival.dataset.install).count)) clearArrival();
+      if(!pendingPurchase) return;
+      const {id,major,until}=pendingPurchase;
+      if(now>until || crewStill() || document.hidden || !groups.get(id).count) { pendingPurchase=null; return; }
+      if(!sheetScrim.hidden || crewPaused() || document.querySelector('dialog[open]')) return;
+      pendingPurchase=null;
+      clearArrival();
+      const [x,y]=unitTop(id);
+      const mark=create('g',{class:'doll-unbox','data-install':id,'aria-hidden':'true','pointer-events':'none'});
+      const sparkle=traced('M0-10L2-2L8 0L2 2L0 10L-2 2L-8 0L-2-2Z','#fffad4','#e28b2f',1.5);
+      mark.innerHTML=group('<g class="doll-boot">'+sparkle+group(sparkle,'translate(13 -8) scale(.56)')+
+        group(sparkle,'translate(-13 4) scale(.47)')+'</g>','translate('+x+' '+(y-7)+')');
+      // The cat stays in the packing box once the next room is ready.
+      if(major && league>=0 && !moveReady) {
+        const [hx,hy]=floorPoint(20,193,48);
+        const scout=create('g',{class:'doll-scout'});
+        scout.innerHTML=group(workshopCat(room.dataset.heat==='hot',false,true),'translate('+hx+' '+hy+') scale(1.14)');
+        // Keep the cat's eyes to the left of the overflowing laptop count.
+        const beside=id==='tower' && !towers.banks.length && laptops.badge;
+        scout.style.setProperty('--dx',(x-hx-(beside?18:0))+'px');
+        scout.style.setProperty('--dy',(y-hy-(beside?4:0))+'px');
+        cat.classList.add('doll-away');
+        mark.append(scout);
+      }
+      arrival=mark;
+      svg.insertBefore(mark,badges);
+      setTimeout(()=>{ if(arrival===mark) clearArrival(); },2500);
+    }
+
+    // One set of heat ripples over the highest-heat fleet. The existing mist
+    // clock moves them. With reduced motion the same warning stays still.
+    const ripples=create('g',{class:'doll-heat-waves','aria-hidden':'true','pointer-events':'none'});
+    const waves='M-10 0c-9-9 8-10 0-19 M0-4c-9-9 8-10 0-19 M10 0c-9-9 8-10 0-19';
+    ripples.innerHTML=stroke(waves,'#8a2520',5.5)+stroke(waves,'#ffce71',2.8);
+    function showStress(hot) {
+      if(!hot) { ripples.remove(); return; }
+      let hottest=null,peak=0;
+      for(const id of anchorOrder) {
+        const load=groups.get(id).count*window.Economy.lookup('machine',id).heat;
+        if(load>peak) { hottest=id; peak=load; }
+      }
+      if(!hottest) { ripples.remove(); return; }
+      // The outermost laptop is also the cat's perch on a new shelf.
+      const [x,y]=unitTop(hottest,hottest==='laptop' && upgraded?-3:-1);
+      ripples.setAttribute('transform','translate('+x+' '+(y-3)+')');
+      if(!ripples.parentNode) svg.insertBefore(ripples,badges);
+    }
+
     const mistLevels = [.25, .5, .8, .55];
     const screenBars=[];
     let screenBeat=-1;
@@ -2804,6 +2895,7 @@
         const level = mistLevels[Math.floor(now / 420) % mistLevels.length];
         if (level !== mistLevel) {
           haze.style.opacity = String(level);
+          if(ripples.parentNode) ripples.style.translate='0 -'+Math.round(level*10)+'px';
           mistLevel = level;
         }
       }
@@ -2815,6 +2907,7 @@
     const walkers=new Map();
     const bubbleFrame='<path d="M-9-8h18q3 0 3 3v9q0 3-3 3H3l-3 4-3-4h-6q-3 0-3-3v-9q0-3 3-3Z" fill="#fff3d6" stroke="#6b5560" stroke-width="1.1"/>';
     const bubbleIcons={
+      cheer:traced('M0-7L2-2L7-2L3 1L4 6L0 3L-4 6L-3 1L-7-2L-2-2Z','#ffb645','#95502a',1.3),
       clipboard:'<rect x="-5" y="-5" width="10" height="12" rx="1.5" fill="#efd9ab" stroke="#635540" stroke-width="1.5"/><rect x="-2.5" y="-7" width="5" height="3" rx=".8" fill="#617580"/><path d="M-3 1l2 2 4-5" fill="none" stroke="#407347" stroke-width="1.5"/>',
       fan:'<circle r="6" fill="#deedf0" stroke="#456873" stroke-width="1.3"/><path d="M0 0Q-6-1-3-4Q0-5 0 0M0 0Q3-5 5-2Q6 1 0 0M0 0Q3 5 0 5Q-3 5 0 0" fill="#486c78"/><circle r="1.2" fill="#324c58"/>',
       install:'<path d="M-3-5v3M3-5v3M-5-2h10v2q0 4-5 4t-5-4ZM0 4v3" fill="none" stroke="#4f5f6b" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>',
@@ -3306,7 +3399,11 @@
         const anchor=jobAnchor(job,counts);
         if(!anchor) { tags.delete(job.id); continue; }
         let tag=tags.get(job.id);
-        if(!tag) { tag={id:job.id,done:false,endedAt:0,removeAt:0}; tags.set(job.id,tag); }
+        if(!tag) {
+          tag={id:job.id,done:false,endedAt:0,removeAt:0,started:now,
+            estimate:job.progress===0 && job.prepProgress===0 ? job.secondsLeft : null};
+          tags.set(job.id,tag);
+        }
         tag.endedAt=0; tag.job=job; tag.anchor=anchor;
         if(job.phase==='running') {
           const share=(jobLights?.share||0)+job.share;
@@ -3377,6 +3474,20 @@
       group.node.remove(); group.hit.remove(); tagGroups.delete(anchor);
       hitsDirty=true;
     }
+    function celebrate(role,now) {
+      const post=groups.get(role);
+      if(!post?.count) return;
+      // A worker may return to their post during the hop. Keep both poses in
+      // sync and never cover an outstanding purchase or queued setup marker.
+      const walker=walkers.get(role)?.node;
+      post.node.classList.add('doll-cheering');
+      walker?.classList.add('doll-cheering');
+      if(!recentOrders.has(role)) recentOrders.set(role,{icon:'cheer',until:now+1500});
+      setTimeout(()=>{
+        post.node.classList.remove('doll-cheering');
+        walker?.classList.remove('doll-cheering');
+      },1200);
+    }
     function customerDone(id,amount) {
       const tag=tags.get(id), group=tag&&tagGroups.get(tag.anchor);
       if(!tag || tag.done || !group) return;   // never seen here: finished while away, nothing to replay
@@ -3390,6 +3501,13 @@
       const float=create('g',{class:'doll-job-float','data-job':id});
       float.append(create('text',{x:0,y:-28,'text-anchor':'middle'}));
       float.firstChild.textContent=amount;
+      if(playtest==='first-shift' && !crewStill() && !crewPaused() && !document.hidden) {
+        const now=performance.now(), mood=customerMood(tag,now);
+        const face=create('g',{'data-mood':mood,transform:'translate(-'+Math.max(38,17+amount.length*4)+' -33)'});
+        face.innerHTML=customerPortrait(tag.job.type,mood);
+        float.append(face);
+        celebrate(tag.job.crew,now);
+      }
       group.node.append(float);
       float.addEventListener('animationend',()=>float.remove(),{once:true});
       setTimeout(()=>float.remove(),2600);
@@ -3518,6 +3636,7 @@
     // reason,share,crew,machine,label}]}. The room reads it and never changes the game.
     function render(state,stage,drops,customers=null,litLaptops=basementLaptops.length,workstationOrdered=false) {
       const locationChanged=lastLocation!==state.location;
+      if(locationChanged) { pendingPurchase=null; clearArrival(); }
       const showFlyer=state.location==='basement' && (state.customerHistory?.lan?.completed ?? 0)>=2;
       const leaves=benchLeafCount(state.location,state.machines.laptop);
       const nextLeague=leagueLevel(playtest,state.location,state.customerHistory);
@@ -3755,6 +3874,10 @@
       updateAccents();
       showBankPower();
       showInstallation();
+      if(playtest==='first-shift') {
+        if(changed || hot!==!!ripples.parentNode) showStress(hot);
+        showPurchase(now);
+      }
       if(changed){
         const labels={laptop:'Old Laptop',tower:'Desktop Tower',rack:'Rack Server',gpu:'GPU Rig',cluster:'AI Training Cluster',mainframe:'Quantum Mainframe',exascale:'Exascale Array',ac:'Window AC',fan:'Box Fan',liquid:'Liquid Loop',sibling:'Little Sibling',sysadmin:'Sysadmin',manager:'Purchasing Manager'};
         const contents=order.filter(id=>groups.get(id).count).map(id=>{
@@ -3786,10 +3909,10 @@
         svg.setAttribute('aria-label',window.Economy.LOCATIONS[state.location].room+'. '+(contents.length?contents.join(', '):'An empty workbench is ready for your first laptop.'));
       }
     }
-    return {render,setDecor,moveIn:()=>{moveInPending=true;},credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
+    return {render,setDecor,install,moveIn:()=>{moveInPending=true;},credit:crew.credit,customerDone,customerOrder,onCustomer:fn=>{onCustomer=fn;}};
   }
   // The floor planner and crew are exposed for the Node tests and tools/perf-staff.js.
   window.RoomScene={mount,thumbnail,ticketStatus,basementFull,crew:{createCrew,createSiblingRoute,floorGrid,findPath,serviceSpot,slots,roomSlots,laptopLayout,leagueLevel,furniture,CREW,
-    customerSpots,jobAnchor,visitorLooks,contractArt,footprints,equipmentHeight,floorPoint,workerRect,overlaps,unitBox}};
+    customerSpots,jobAnchor,customerMood,visitorLooks,contractArt,footprints,equipmentHeight,floorPoint,workerRect,overlaps,unitBox}};
   if (typeof module === 'object' && module.exports) module.exports = window.RoomScene;
 })();

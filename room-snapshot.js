@@ -46,7 +46,7 @@
     const room = svg.closest('#room');
     const scenery = room.querySelector('.doll-scenery');
     const equipment = svg.cloneNode(true);
-    equipment.querySelectorAll('.doll-decor-targets, .doll-count, [data-decor-slot]').forEach(node => node.remove());
+    equipment.querySelectorAll('.doll-decor-targets, .doll-count, .doll-unbox, .doll-job-float, [data-decor-slot]').forEach(node => node.remove());
     const bounds = svg.viewBox.baseVal;
     appendAccents(equipment, room, bounds);
     const width = Math.round(bounds.width * 2);

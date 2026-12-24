@@ -11,8 +11,8 @@
   <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png">
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="design-assets.css">
-  <link rel="stylesheet" href="room-scene.css?v=30f1f6b1b2068b19d19ce897226a4583232d8efd">
-  <link rel="stylesheet" href="shell.css?v=30f1f6b1b2068b19d19ce897226a4583232d8efd">
+  <link rel="stylesheet" href="room-scene.css?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9">
+  <link rel="stylesheet" href="shell.css?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9">
 </head>
 <body class="game-screen">
   <main class="layout">
@@ -69,6 +69,11 @@
           <span id="streak-meter" aria-hidden="true"></span>
         </button>
 </div>
+      <div id="rush-status" hidden>
+        <strong id="rush-clock" role="timer"></strong>
+        <span id="rush-boost"></span>
+        <span class="rush-goal"><span id="rush-after"></span><span id="rush-limit"></span></span>
+      </div>
     </section>
         <section class="goal-strip" id="goal-strip" data-phase="move" aria-labelledby="goal-title">
       <span class="goal-icon" id="goal-icon" aria-hidden="true"></span>
@@ -143,7 +148,7 @@
           <span id="priority-receipt" role="status"></span>
         </div>
 
-        <div class="room-foot"><span><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-tap"></use></svg> Tap the room to run a job</span><span id="tap-multiplier" class="signature-chip" hidden>2× taps</span><span id="tap-equivalent" hidden></span></div>
+        <div class="room-foot"><span><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-tap"></use></svg> Tap the room<span class="tap-instruction"> to run a job</span></span><span id="tap-multiplier" class="signature-chip" hidden>2× taps</span><span id="tap-equivalent" hidden></span></div>
         <div id="decor-tools" hidden><span><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-brush"></use></svg><span id="decor-room-help">Tap a spot to decorate</span></span><button type="button" class="decor-action" id="decor-snapshot"><svg class="ui-icon" aria-hidden="true" focusable="false"><use href="#icon-camera"></use></svg> Snapshot</button></div>
         <p id="fire-rebuild" hidden></p>
           <section id="incident-banner" class="incident" aria-labelledby="incident-title" hidden>
@@ -396,17 +401,21 @@
       <button type="button" id="customer-close" class="btn">Close</button>
     </header>
     <div class="customer-body">
-      <p class="customer-intro">Each job rents part of your machines. Those machines earn nothing else meanwhile, and the job pays it back at a premium when it finishes. Jobs pause, rather than fail, when a requirement stops being met. Cancelling pays what the machines already produced for it; the job pay they would have added is not refunded.</p>
-      <dl class="customer-ledger" id="customer-ledger">
-        <div><dt>Passive income</dt><dd id="ledger-passive"></dd></div>
-        <div><dt>Reserved for jobs</dt><dd id="ledger-reserved"></dd></div>
-        <div><dt>Contract earnings</dt><dd id="ledger-earned"></dd></div>
-      </dl>
       <h3 id="customer-jobs-title">Jobs in progress</h3>
       <p class="customer-group-note" id="customer-group-note" hidden></p>
       <ul class="customer-list" id="customer-jobs" aria-labelledby="customer-jobs-title"></ul>
       <h3 id="customer-waiting-title">Waiting at the door</h3>
       <ul class="customer-list" id="customer-waiting" aria-labelledby="customer-waiting-title"></ul>
+      <details class="customer-rules">
+        <summary>How jobs and payouts work</summary>
+        <p class="customer-intro">Jobs reserve part of your machines. Their earnings go into the job until you finish it and collect the bonus.</p>
+        <p class="customer-intro">If a requirement slips, the job pauses. Fix it to resume. Cancelling pays for completed work and forfeits the bonus.</p>
+      </details>
+      <dl class="customer-ledger" id="customer-ledger">
+        <div><dt>Passive income</dt><dd id="ledger-passive"></dd></div>
+        <div><dt>Reserved for jobs</dt><dd id="ledger-reserved"></dd></div>
+        <div><dt>Contract earnings</dt><dd id="ledger-earned"></dd></div>
+      </dl>
       <section id="customer-book" aria-labelledby="customer-book-title" hidden>
         <h3 id="customer-book-title">Customer book</h3>
         <dl class="customer-ledger" id="customer-book-list" hidden></dl>
@@ -467,13 +476,13 @@
   <div id="fire-flash" aria-hidden="true" hidden></div>
 
   <script src="ads-config.js"></script>
-  <script src="economy.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
+  <script src="economy.js?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9"></script>
   <script src="backup.js"></script>
-  <script src="preview.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
+  <script src="preview.js?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9"></script>
   <script src="icons-ui.js"></script>
-  <script src="room-scene.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
-  <script src="room-snapshot.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
-  <script src="shell.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
-  <script src="game.js?v=30f1f6b1b2068b19d19ce897226a4583232d8efd"></script>
+  <script src="room-scene.js?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9"></script>
+  <script src="room-snapshot.js?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9"></script>
+  <script src="shell.js?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9"></script>
+  <script src="game.js?v=5f6042765d71aa6edb5e2d97448d58b59aafb2a9"></script>
 </body>
 </html>

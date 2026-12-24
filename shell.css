@@ -409,7 +409,7 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
 
 /* Collapsed rows keep one line of buying advice: a wait for a cash shortage, then payback. */
 #sheet-scroll .card .card-advice { display:block; margin-top:.1rem; color:var(--muted); }
-#sheet-scroll .card .card-advice > span:not([hidden]) + span:not([hidden])::before { content:' · '; }
+#sheet-scroll .card .card-advice > span:not([hidden]) ~ span:not([hidden])::before { content:' · '; }
 #sheet-scroll .card .card-milestone-hit { display:block; margin-top:.1rem; color:var(--cool); font:500 var(--type-xs)/1.4 var(--font-ui); }
 #sheet-scroll .card .card-milestone-hit[hidden] { display:none; }
 /* "Buy" and its amount stay on one line; only a Max/Need prefix may wrap above them. */
@@ -445,6 +445,11 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
 #customer-dialog[open] { display:flex; flex-direction:column; }
 .customer-body { min-height:0; overflow-y:auto; overscroll-behavior:contain; padding:4px 18px 18px; }
 .customer-body h3 { margin:16px 0 8px; font-size:17px; }
+.customer-body #customer-jobs-title { margin-top:8px; }
+.customer-rules { margin-top:12px; }
+.customer-rules summary { padding-block:13px; min-height:44px; color:var(--gold); cursor:pointer; font-weight:650; }
+.customer-rules .customer-intro { margin:0 0 8px; color:var(--muted); line-height:1.4; }
+[data-playtest=first-shift] #customer-dialog :is(.customer-empty,.customer-who,.customer-ledger dt,.customer-note:not(.paused)) { color:var(--muted); }
 .customer-intro, .customer-empty { margin:12px 0 0; color:#b2bbca; font-size:14px; }
 .customer-list { display:grid; gap:10px; margin:0; padding:0; list-style:none; }
 .customer-card { padding:12px; border:1px solid var(--line); border-radius:10px; background:var(--panel-2); }
@@ -530,6 +535,28 @@ dialog #achievement-toast:not(.is-visible) { display:none; }
 .compact-play .room-updates #notice-slot { max-height:none; overflow:visible; }
 .compact-play .room-updates .incident { position:relative; inset:auto; width:100%; max-height:none; margin:.25rem 0; }
 .compact-play .room-updates #news-ticker { width:100%; }
+
+/* On phones keep a live rush beside heat, outside the scrolling updates.
+   Other offers and effects still use the original incident card. */
+#rush-status { display:none; }
+[data-playtest=first-shift] .compact-play #rush-status:not([hidden]) {
+  grid-column:1/-1; display:flex; align-items:center; justify-content:space-between;
+  gap:.2rem .35rem; flex-wrap:wrap; padding:.3rem .2rem 0;
+  border-top:1px solid #81967b; color:#183928;
+  font:650 .73rem/1.25 var(--font-ui); font-variant-numeric:tabular-nums; font-stretch:94%;
+}
+#rush-status :empty { display:none; }
+#rush-status .rush-goal { display:contents; }
+#rush-status .rush-goal:has(#rush-after:not(:empty)) {
+  display:flex; flex:1 0 100%; flex-wrap:wrap; justify-content:space-between;
+}
+#rush-clock { color:#80310e; }
+#rush-limit { font-weight:800; }
+@media (max-width:359px) {
+  #rush-boost { font-stretch:84%; }
+}
+[data-playtest=first-shift] .hud #next-step[data-step=heat] p { white-space:pre-line; }
+.compact-play:has(#rush-status:not([hidden])) .room-updates #incident-banner { display:none; }
 
 /* First shift only, Workshop theme.
    The cat on the washing machine gets the storefront sign. Pale instrument
@@ -1018,11 +1045,6 @@ html[data-playtest=first-shift] body.game-screen {
   [data-playtest=first-shift] .compact-play .room-panel { overflow-y:auto; }
   [data-playtest=first-shift] .compact-play .room-panel .room-stage { min-height:82px; }
   [data-playtest=first-shift] .compact-play .room-panel .scene-heading { flex:none; }
-  [data-playtest=first-shift] .compact-play #shift-desk .cooling-only button {
-    grid-template-columns:1fr auto; padding:.3rem .35rem; min-height:44px;
-  }
-  [data-playtest=first-shift] .cooling-only .shift-buy i { display:none; }
-  [data-playtest=first-shift] .cooling-only .shift-buy :is(strong,b) { font-size:.8rem; }
   [data-playtest=first-shift] .compact-play .hud .heat-chip-wrap { min-width:0; }
   [data-playtest=first-shift] .compact-play .hud .heat-caption { white-space:nowrap; }
 }
@@ -1041,7 +1063,107 @@ html[data-playtest=first-shift] body.game-screen {
   [data-playtest=first-shift] .compact-play:has(.shift-return:not([hidden])) .scene-heading { padding-block:0; }
   [data-playtest=first-shift] .compact-play #shift-desk .shift-return { margin-top:.2rem; }
   [data-playtest=first-shift] #shift-desk:has(.shift-return:not([hidden])) .shift-heading { min-height:0; }
+  [data-playtest=first-shift] .compact-play:has(.shift-return:not([hidden])) .game-board:not(:has(.move-ready,#fire-alarm:not([hidden]))) {
+    grid-template-rows:minmax(0,auto) minmax(26px,1fr) auto;
+  }
+  [data-playtest=first-shift] #shift-desk:has(.shift-return:not([hidden])) .shift-info:has(.shift-forecast:not(:empty)) {
+    grid-template-columns:1fr auto;
+    & i { display:none; }
+    & span:nth-of-type(2) { grid-area:1/2; }
+  }
 }
 @media (pointer:coarse) {
   #game-sheet[data-sheet=shop] #sheet-width { min-height:44px; }
+}
+
+/* Printed quotes have a separate, full-width purchase button. */
+.shift-offer {
+  display:flex; flex-direction:column; gap:6px; padding:7px; min-width:0;
+  background:#fff5d9; border:1px solid #ad976a; border-radius:5px; box-shadow:0 2px #b8a076;
+}
+.shift-info {
+  display:grid; align-items:center; gap:3px 5px; grid-template-columns:auto minmax(0,1fr);
+  font:540 .81rem/1.2 var(--font-ui); font-variant-numeric:tabular-nums;
+}
+.shift-info strong { color:#173c30; overflow-wrap:anywhere; }
+.shift-info span:nth-of-type(2), .shift-info .shift-forecast { font-weight:690; color:#236046; }
+.runs-hot .shift-info .shift-forecast, .runs-hot #offer-rack span:first-of-type { color:var(--hot); }
+.shift-offer:has(button:disabled) .shift-info span:nth-of-type(2) { color:#805027; }
+[data-playtest=first-shift] #shift-desk .shift-offer .shift-buy {
+  display:flex; justify-content:center; min-height:44px; margin-top:auto; padding:4px;
+  border-radius:4px; font-variant-numeric:tabular-nums;
+}
+[data-playtest=first-shift] #shift-desk .shift-offer .shift-buy:enabled {
+  background:#ffab65; border-color:#884821; box-shadow:inset 0 1px #ffd7a5,0 2px #a04e29;
+}
+#shift-desk .shift-buy:enabled b { color:#392618; }
+.shift-buy b { font-size:.91rem; }
+.shift-book:not(:only-child), .shift-match { align-content:center; }
+
+/* The receipt stays in the open sheet for repeats and follows new gear back
+   to the room. It takes no space from the equipment or the next order. */
+.purchase-receipt {
+  display:flex; align-items:center; justify-content:center; flex-wrap:wrap;
+  gap:2px 10px; pointer-events:none; color:var(--text); font:600 .8rem/1.2 var(--font-ui);
+  font-variant-numeric:tabular-nums; text-align:center;
+}
+.purchase-receipt strong { color:var(--accent); font-weight:780; }
+.room-stage > .purchase-receipt {
+  position:absolute; z-index:5; inset:auto 6px 5px; margin:auto; width:fit-content; max-width:calc(100% - 12px);
+  padding:5px 10px; border-radius:5px; background:#133d33; border:1px solid #81b59b; box-shadow:0 2px 4px #071c1775;
+}
+.sheet-heading:has(.purchase-receipt) #sheet-title { position:absolute; clip-path:inset(50%); }
+.sheet-heading .purchase-receipt { flex:1; flex-direction:column; order:-1; }
+.sheet-head:has(.purchase-receipt) #sheet-grip span { align-self:start; margin-top:2px; }
+
+[data-playtest=first-shift] .hud #tap-streak,
+[data-playtest=first-shift] .hud #tap-receipt:not(:empty) {
+  position:absolute; inset:auto 0 calc(100% + 3px) auto; white-space:nowrap;
+  background:#133d33; border-radius:4px; padding:3px 5px; color:#c2ffd4; pointer-events:none;
+}
+[data-playtest=first-shift] .hud #tap-receipt:not(:empty) { display:block; z-index:1; }
+[data-playtest=first-shift] #job-btn:has(#tap-receipt:not(:empty)) #tap-streak { display:none; }
+[data-playtest=first-shift] .compact-play #job-btn {
+  display:flex; flex-direction:column; flex-wrap:nowrap; gap:2px; width:auto; min-width:54px;
+  min-height:44px; height:auto; padding:3px 4px;
+}
+[data-playtest=first-shift] .compact-play #job-btn svg { width:18px; height:18px; }
+[data-playtest=first-shift] .compact-play #job-value {
+  position:static; clip-path:none; overflow:visible; width:auto; height:auto;
+  font-size:.75rem; font-weight:800; font-stretch:88%; letter-spacing:-.02em;
+}
+[data-playtest=first-shift] .compact-play .room-foot { white-space:nowrap; }
+[data-playtest=first-shift] .compact-play .tap-instruction { display:none; }
+@media (max-height:740px), (max-width:359px) {
+  .shift-offer { gap:4px; padding:4px 5px 6px; }
+  .shift-info { font-size:.75rem; gap:1px 4px; }
+  .shift-info .ui-glyph { width:1.05rem; height:1.05rem; }
+  .shift-choices .shift-buy b { font-size:.83rem; }
+}
+@media (max-height:650px) {
+  .room-stage > .purchase-receipt {
+    font-size:.75rem; font-stretch:85%; padding:3px 5px; gap:0 6px; bottom:2px;
+  }
+  [data-playtest=first-shift] .compact-play:has(.shift-return:not([hidden])) .room-updates,
+  [data-playtest=first-shift] .compact-play:has(.shift-return:not([hidden])) .room-foot { padding-block:2px; }
+  .shift-choices.cooling-only .shift-info span:nth-of-type(2) { display:none; }
+  [data-playtest=first-shift] .compact-play .room-foot { order:-1; font-size:.73rem; }
+  [data-playtest=first-shift] .compact-play .room-updates #goal-strip.move-ready { order:-2; }
+}
+/* On the smallest phones, the HUD already displays current heat and
+   the League limit. Keep room for both cooling actions and Move out. */
+@media (max-height:620px) and (orientation:portrait) {
+  [data-playtest=first-shift] .compact-play:has(#rush-status:not([hidden])) {
+    & .topbar, & .scene-heading { padding-block:0; }
+    & .game-board:has(.move-ready) { grid-template-rows:minmax(0,auto) minmax(50px,1fr) auto; }
+    & .room-updates, & .room-updates #goal-strip { padding-block:0; }
+    & #league-goal:has(.needs-cooling) { padding-block:0; }
+    & #league-goal:has(.needs-cooling) > span.needs-cooling,
+    & #league-goal:has(.needs-cooling):not(.needs-gear) > span { display:none; }
+    & #league-goal .shift-medal { grid-row:1; }
+    & .cooling-only .shift-info i { display:none; }
+    & .cooling-only .shift-info { grid-template-columns:1fr; }
+    & #shift-desk .cooling-only { margin-top:.2rem; }
+    & #shift-desk .cooling-only .shift-offer { gap:2px; padding-block:2px 4px; }
+  }
 }

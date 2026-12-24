@@ -102,6 +102,36 @@ body.effects-reduced .doll-laptop-glow, body.effects-paused .doll-laptop-glow,
   /* The lamps settle back to the steady green painted on the faceplates. */
 }
 
+/* Installation and payout accents are one-shot, never a second idle loop.
+   Preserve the SVG transforms used to position the workers and their tools. */
+.doll-away { visibility:hidden; }
+.doll-unbox { pointer-events:none; }
+.doll-boot { animation:kit-online .95s ease-out both; }
+@keyframes kit-online {
+  0%,12% { transform:scale(.2); opacity:0; }
+  42% { transform:translateY(-6px) scale(1.35); opacity:1; }
+  72% { opacity:1; }
+  100% { transform:translateY(-20px) scale(.75); opacity:0; }
+}
+.doll-scout { animation:cat-check 2.35s ease-in-out both; }
+@keyframes cat-check {
+  0%,12%,100% { transform:none; }
+  24%,88% { transform:translate(calc(var(--dx) * .5), calc(var(--dy) * .5 - 47px)); }
+  36%,55%,66%,76% { transform:translate(var(--dx),var(--dy)); }
+  49%,60% { transform:translate(var(--dx),calc(var(--dy) - 5px)); }
+}
+.doll-cheering .doll-unit > use, .doll-walker.doll-cheering > g:first-child {
+  animation:crew-cheer .87s ease-out;
+}
+.doll-staff-order[data-action="cheer"] > g:first-child { scale:1.48; }
+@keyframes crew-cheer {
+  0%,42%,84%,100% { translate:0 0; }
+  20% { translate:0 -11px; }
+  62% { translate:0 -7px; }
+}
+.doll-decorating .doll-unbox { display:none; }
+.doll-decorating .doll-away { visibility:visible; }
+
 #room[data-heat="warm"]::after, #room[data-heat="hot"]::after {
   display: block; content: ""; pointer-events:none; position:absolute; inset:0; z-index:1;
   background: radial-gradient(ellipse at 53% 78%, #feae4c2b, transparent 64%); animation:none;
@@ -186,6 +216,8 @@ body.effects-paused #room .doll-picture *, #room.outside-view .doll-picture * { 
   100% { transform:translateY(-12px); opacity:0; }
 }
 .doll-job[data-phase="done"] > g { animation:doll-job-done .5s ease-out; transform-box:fill-box; transform-origin:50% 100%; }
+[data-playtest="first-shift"] .doll-job > .doll-job-float { animation:doll-job-float 2.4s ease-out both; pointer-events:none; }
+[data-playtest="first-shift"] .doll-job-float text { font-size:12px; }
 @keyframes doll-job-done { 0% { transform:scale(1); } 40% { transform:scale(1.18); } 100% { transform:scale(1); } }
 @container (max-width: 470px) {
   .doll-job > g { scale: 1.35; }
